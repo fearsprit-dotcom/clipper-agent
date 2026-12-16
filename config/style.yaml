@@ -14,3 +14,4 @@ layout:
   cam_position: top  # top = wajah di atas, game di bawah; bottom = sebaliknya
   game_pct: 0.58
   cam_zoom: 1.6      # makin kecil makin tajam tapi wajah makin kecil
+  trim_bottom_px: 0  # isi 40 bila taskbar Windows ikut tertangkap di dasar layar sumber
