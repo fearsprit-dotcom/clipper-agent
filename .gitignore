@@ -15,3 +15,4 @@ models/*.bin
 __pycache__/
 dist/
 .superpowers/
+demo/
