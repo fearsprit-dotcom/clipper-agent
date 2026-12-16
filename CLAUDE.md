@@ -16,15 +16,16 @@ Membuat clip TikTok dari video panjang (live game, podcast). Balas pengguna dala
 
 ## Status (16 Des 2026), branch `feat/irisan-pertama`
 
-Selesai: Task 1-5, 7-9, 17, 18, penampil web, dan sebagian Task 12 (CLI `serve`, `prep`, `render`; agent Tampilan).
+Selesai: Task 1-16, 17, 18 dan penampil web. Semua modul dan lima agent (momen, tampilan, reviewer, manager, upload) ada; CLI: serve, prep, render, fetch, score, transcribe, review, export, report, bench, enqueue, run-local.
 
 Belum:
-- Task 6 agent Momen dan `post.txt`
-- Task 10 Reviewer
-- Sisa Task 12: CLI `fetch`, `score`, `review`, `export`, `report`, `bench`, `run-local`, `enqueue`, `work`
-- Task 11 Manager, 16 antrian per jam, 13 Upload, 14 installer zip, 15 LightGBM
+- CLI `work` (menjalankan job antrian) dan alur otomatis penuh dari URL; agent masih dijalankan bergantian
+- Task 15: hanya `alpha`/`blend`; pelatihan LightGBM menunggu 50+ clip berlabel
+- `scripts/update.ps1` belum diuji; `gh release create v0.1.0` menunggu izin pengguna
+- `run-local` wajib `--words` (transkrip otomatis tanpa izin unduh model belum dibuka)
 - Kecepatan: di PC i3-13100, satu clip 59 detik butuh prep 76 dtk + render 120 dtk, di luar unduhan
 - Skor: penalti untuk lonjakan chat sapaan di awal dan akhir live
+- Lingkungan: bila ffmpeg di PATH sangat lama (mis. dari folder Python\bin), tiga tes gagal; taruh ffmpeg WinGet di depan PATH
 
 Temuan: hotwords whisper membantu, `initial_prompt` merusak; QuickSync 61 dtk vs libx264 89 dtk tapi file lebih besar; `opencv<5` dan `av<17` wajib.
 
