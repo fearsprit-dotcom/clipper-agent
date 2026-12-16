@@ -28,6 +28,34 @@ def valid_youtube_url(url: object) -> bool:
     return parts.scheme in ("http", "https") and (parts.hostname or "").lower() in _YOUTUBE_HOSTS
 
 
+def _default_clipper(root: Path) -> Callable:
+    def run(url: str, on_stage: Callable[[str], None]) -> list[Path]:
+        from clipper.autoclip import auto_clip
+        from clipper.config import load_machine, load_scoring, load_style
+        from clipper.fetch import download_section, fetch_metadata
+        from clipper.transcribe import transcribe_clip
+
+        cfg = _SCORING.parent
+        machine_file = cfg.parent / "machine.yaml"
+        machine = load_machine(machine_file if machine_file.is_file() else cfg / "machine.example.yaml")
+        return auto_clip(
+            url, root / "work" / ("auto-" + uuid.uuid4().hex[:8]), root / "ready", machine,
+            load_scoring(_SCORING), load_style(cfg / "style.yaml"),
+            fetcher=fetch_metadata, downloader=download_section,
+            transcriber=lambda m: transcribe_clip(m, machine.whisper_model), on_stage=on_stage,
+        )
+    return run
+
+
+def _run_clip(job: dict, url: str, clipper: Callable) -> None:
+    try:
+        job["clips"] = [Path(p).name for p in clipper(url, lambda s: job.__setitem__("stage", s))]
+        job["status"] = "done"
+    except Exception as e:  # noqa: BLE001
+        job["error"] = str(e) or type(e).__name__
+        job["status"] = "error"
+
+
 def _run_analysis(root: Path, job: dict, url: str, fetcher: Callable) -> None:
     from clipper.analyze import analyze
     from clipper.config import load_scoring
@@ -91,11 +119,14 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     return (start, end) if 0 <= start <= end else None
 
 
-def make_server(root: Path, port: int = 8765, fetcher: Callable | None = None) -> ThreadingHTTPServer:
+def make_server(root: Path, port: int = 8765, fetcher: Callable | None = None,
+                clipper: Callable | None = None) -> ThreadingHTTPServer:
     root = Path(root).resolve()
     if fetcher is None:
         from clipper.fetch import fetch_metadata as fetcher
     jobs: dict[str, dict] = {}
+    if clipper is None:
+        clipper = _default_clipper(root)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # tenang
@@ -143,7 +174,8 @@ def make_server(root: Path, port: int = 8765, fetcher: Callable | None = None) -
             return origin is None or origin in allowed
 
         def do_POST(self):
-            if urlsplit(self.path).path != "/api/analyze":
+            route = urlsplit(self.path).path
+            if route not in ("/api/analyze", "/api/clip"):
                 return self._not_found()
             if not self._same_origin():
                 return self._json(403, {"error": "asal permintaan ditolak"})
@@ -160,7 +192,10 @@ def make_server(root: Path, port: int = 8765, fetcher: Callable | None = None) -
                 return self._json(400, {"error": "hanya link YouTube (youtube.com atau youtu.be)"})
             job = {"id": uuid.uuid4().hex[:10], "status": "running", "url": url.strip()}
             jobs[job["id"]] = job
-            threading.Thread(target=_run_analysis, args=(root, job, job["url"], fetcher), daemon=True).start()
+            if route == "/api/clip":
+                threading.Thread(target=_run_clip, args=(job, job["url"], clipper), daemon=True).start()
+            else:
+                threading.Thread(target=_run_analysis, args=(root, job, job["url"], fetcher), daemon=True).start()
             self._json(202, {"id": job["id"]})
 
         def _media(self, f: Path):
@@ -260,7 +295,7 @@ INDEX_HTML = """<!doctype html>
   <div class="tabs"><button id="tab-clips" aria-pressed="true">Clip</button><button id="tab-analysis" aria-pressed="false">Analisis viral</button></div>
 </header>
 <div id="analysis" hidden>
-  <form id="aform"><input id="url" type="url" placeholder="Tempel link YouTube..." required><button id="go">Analisis</button></form>
+  <form id="aform"><input id="url" type="url" placeholder="Tempel link YouTube..." required><button id="go">Analisis</button><button id="mk" type="button">Buat clip otomatis</button></form>
   <div id="astatus" class="empty"></div>
   <div id="aresult"></div>
 </div>
@@ -339,6 +374,22 @@ function renderAnalysis(a) {
   a.top_words.forEach(w => { const c = el("span", w.word); c.append(el("small", String(w.count))); chips.append(c); });
   r.append(chips);
 }
+document.getElementById("mk").onclick = async () => {
+  const url = document.getElementById("url").value; const st = document.getElementById("astatus");
+  if (!url) { st.className = "err"; st.textContent = "Tempel link dulu."; return; }
+  if (!confirm("Ini akan mengunduh potongan video dari link dan, pada pemakaian pertama, model whisper. Lanjut?")) return;
+  st.className = "empty"; st.textContent = "Memulai...";
+  const res = await fetch("/api/clip", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url})});
+  const body = await res.json();
+  if (!res.ok) { st.className = "err"; st.textContent = body.error; return; }
+  for (;;) {
+    await new Promise(ok => setTimeout(ok, 1500));
+    const job = await (await fetch("/api/jobs/" + body.id, {cache:"no-store"})).json();
+    if (job.status === "running") { st.textContent = job.stage || "memproses..."; continue; }
+    if (job.status === "error") { st.className = "err"; st.textContent = "Gagal: " + job.error; return; }
+    st.textContent = "Selesai: " + job.clips.length + " clip. Buka tab Clip dan muat ulang halaman."; return;
+  }
+};
 document.getElementById("aform").onsubmit = async ev => {
   ev.preventDefault();
   const st = document.getElementById("astatus"); st.className = "empty"; st.textContent = "Mengambil data video...";

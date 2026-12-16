@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -57,13 +58,19 @@ def enqueue(queue_dir: Path, source: str, duration: float, only: list[int] | Non
 
 def claim(queue_dir: Path, worker: str) -> Job | None:
     pending, running = _dir(queue_dir, "pending"), _dir(queue_dir, "running")
-    for f in sorted(pending.glob("*.json")):
-        target = running / f.name
-        try:
-            os.replace(f, target)
-        except OSError:
-            continue  # pekerja lain sudah mengambilnya
-        return Job(**json.loads(target.read_text(encoding="utf-8")))
+    for _ in range(50):  # Windows: os.replace bisa gagal sesaat (sharing violation) walau berkas masih ada
+        retry = False
+        for f in sorted(pending.glob("*.json")):
+            target = running / f.name
+            try:
+                os.replace(f, target)
+            except OSError:
+                retry = retry or f.exists()  # masih ada = gagal sesaat; hilang = pekerja lain mengambilnya
+                continue
+            return Job(**json.loads(target.read_text(encoding="utf-8")))
+        if not retry:
+            break
+        time.sleep(0.005)
     return None
 
 

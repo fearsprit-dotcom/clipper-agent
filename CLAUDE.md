@@ -21,7 +21,8 @@ Selesai: Task 1-16, 17, 18 dan penampil web. Semua modul dan lima agent (momen, 
 Web lokal (`python -m clipper serve`): tab "Analisis viral" menerima link YouTube, mengambil metadata saja, lalu menampilkan rumus skor, kurva skor per jendela, momen teratas, dan kata tersering (`clipper/analyze.py`, `/api/analyze`).
 
 Belum:
-- Form link yang membuat clip otomatis (pekerja `work`, Task 19); tab analisis baru menampilkan
+- Tombol "Buat clip otomatis" (`clipper/autoclip.py`, `/api/clip`): mengunduh potongan puncak, transkrip whisper, render, masuk `ready/`. Belum diuji dengan unduhan nyata; potongan belum disnap ke batas kalimat; hook/caption sederhana (tanpa agent). Pekerja antrian `work` belum ada.
+- Tab analisis baru menampilkan
 - CLI `work` (menjalankan job antrian) dan alur otomatis penuh dari URL; agent masih dijalankan bergantian
 - Task 15: hanya `alpha`/`blend`; pelatihan LightGBM menunggu 50+ clip berlabel
 - `scripts/update.ps1` belum diuji; `gh release create v0.1.0` menunggu izin pengguna

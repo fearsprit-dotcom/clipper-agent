@@ -185,3 +185,45 @@ def test_unknown_job_is_404(analyze_server):
     base = analyze_server(fake_fetcher)
     status, _, _ = get(base + "/api/jobs/tidak-ada")
     assert status == 404
+
+
+# ---------- clip otomatis dari link ----------
+def test_clip_job_runs_pipeline_and_reports_clips(tmp_path):
+    seen = {}
+
+    def fake_clipper(url, on_stage):
+        seen["url"] = url
+        on_stage("render")
+        return [tmp_path / "ready" / "clip1"]
+
+    srv = make_server(tmp_path, port=0, clipper=fake_clipper)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        status, body = post(base + "/api/clip", {"url": "https://youtu.be/abc"})
+        assert status == 202
+        job = wait_job(base, body["id"])
+        assert job["status"] == "done" and job["clips"] == ["clip1"]
+        assert seen["url"] == "https://youtu.be/abc"
+        for bad in ("http://evil.example/x", ""):
+            assert post(base + "/api/clip", {"url": bad})[0] == 400
+        assert post(base + "/api/clip", {"url": "https://youtu.be/abc"}, {"Origin": "http://evil.example"})[0] == 403
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_clip_job_reports_error(tmp_path):
+    def boom(url, on_stage):
+        raise RuntimeError("tidak ada momen")
+
+    srv = make_server(tmp_path, port=0, clipper=boom)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        _, body = post(base + "/api/clip", {"url": "https://youtu.be/abc"})
+        job = wait_job(base, body["id"])
+        assert job["status"] == "error" and "tidak ada momen" in job["error"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
