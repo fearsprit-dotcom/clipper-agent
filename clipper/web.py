@@ -7,12 +7,43 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable
 from urllib.parse import unquote, urlsplit
 
 _NAME_OK = re.compile(r"^[\w][\w.\- ]*$")
 _VIDEO = "clip.mp4"
+_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+_MAX_BODY = 4096
+_SCORING = Path(__file__).resolve().parents[1] / "config" / "scoring.yaml"
+
+
+def valid_youtube_url(url: object) -> bool:
+    if not isinstance(url, str) or len(url) > 300:
+        return False
+    parts = urlsplit(url.strip())
+    return parts.scheme in ("http", "https") and (parts.hostname or "").lower() in _YOUTUBE_HOSTS
+
+
+def _run_analysis(root: Path, job: dict, url: str, fetcher: Callable) -> None:
+    from clipper.analyze import analyze
+    from clipper.config import load_scoring
+
+    try:
+        out = root / "work" / "analisis" / job["id"]
+        info_file = Path(fetcher(url, out))
+        info = json.loads(info_file.read_text(encoding="utf-8"))
+        duration = float(info.get("duration") or 0)
+        if duration <= 0:
+            raise RuntimeError("durasi video tidak diketahui")
+        job["analysis"] = analyze(out, duration, load_scoring(_SCORING))
+        job["status"] = "done"
+    except Exception as e:  # noqa: BLE001 - dilaporkan ke halaman
+        job["error"] = str(e) or type(e).__name__
+        job["status"] = "error"
 
 
 def _read(path: Path) -> str:
@@ -60,8 +91,11 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     return (start, end) if 0 <= start <= end else None
 
 
-def make_server(root: Path, port: int = 8765) -> ThreadingHTTPServer:
+def make_server(root: Path, port: int = 8765, fetcher: Callable | None = None) -> ThreadingHTTPServer:
     root = Path(root).resolve()
+    if fetcher is None:
+        from clipper.fetch import fetch_metadata as fetcher
+    jobs: dict[str, dict] = {}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # tenang
@@ -87,11 +121,47 @@ def make_server(root: Path, port: int = 8765) -> ThreadingHTTPServer:
                 body = json.dumps(list_clips(root), ensure_ascii=False).encode("utf-8")
                 return self._send(200, body, "application/json; charset=utf-8", {"Cache-Control": "no-store"})
             parts = path.split("/")
+            if len(parts) == 4 and parts[1] == "api" and parts[2] == "jobs":
+                job = jobs.get(parts[3])
+                if job is None:
+                    return self._json(404, {"error": "job tidak ada"})
+                return self._json(200, job)
             if len(parts) == 4 and parts[1] == "media" and parts[3] == _VIDEO and _NAME_OK.match(parts[2]):
                 f = root / "ready" / parts[2] / _VIDEO
                 if f.is_file():
                     return self._media(f)
             self._not_found()
+
+        def _json(self, status: int, obj: dict):
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self._send(status, body, "application/json; charset=utf-8", {"Cache-Control": "no-store"})
+
+        def _same_origin(self) -> bool:
+            port = self.server.server_address[1]
+            allowed = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+            origin = self.headers.get("Origin")
+            return origin is None or origin in allowed
+
+        def do_POST(self):
+            if urlsplit(self.path).path != "/api/analyze":
+                return self._not_found()
+            if not self._same_origin():
+                return self._json(403, {"error": "asal permintaan ditolak"})
+            if "application/json" not in (self.headers.get("Content-Type") or ""):
+                return self._json(400, {"error": "harus JSON"})
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if not 0 < length <= _MAX_BODY:
+                    raise ValueError
+                url = json.loads(self.rfile.read(length)).get("url")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "permintaan tidak valid"})
+            if not valid_youtube_url(url):
+                return self._json(400, {"error": "hanya link YouTube (youtube.com atau youtu.be)"})
+            job = {"id": uuid.uuid4().hex[:10], "status": "running", "url": url.strip()}
+            jobs[job["id"]] = job
+            threading.Thread(target=_run_analysis, args=(root, job, job["url"], fetcher), daemon=True).start()
+            self._json(202, {"id": job["id"]})
 
         def _media(self, f: Path):
             size = f.stat().st_size
@@ -165,12 +235,36 @@ INDEX_HTML = """<!doctype html>
   .kv { display:flex; gap:22px; flex-wrap:wrap; }
   .kv b { display:block; font-size:22px; color:var(--accent); }
   .empty { color:var(--dim); padding:40px; }
+  .tabs { margin-left:auto; display:flex; gap:6px; }
+  .tabs button, #go { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:6px 14px; cursor:pointer; font:inherit; }
+  .tabs button[aria-pressed="true"], #go { border-color:var(--accent); color:var(--accent); }
+  #analysis { padding:22px; max-width:1000px; }
+  #analysis form { display:flex; gap:10px; margin-bottom:18px; }
+  #analysis input { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; font:inherit; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:120px; margin-bottom:6px; }
+  .bars div { flex:1; background:var(--accent); min-height:2px; border-radius:3px 3px 0 0; }
+  .axis { display:flex; justify-content:space-between; color:var(--dim); font-size:12px; margin-bottom:18px; }
+  .wrow { display:flex; align-items:center; gap:10px; margin:4px 0; }
+  .wrow span { width:80px; color:var(--dim); } .wrow i { display:block; height:10px; background:var(--accent); border-radius:5px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+  .chips span { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px 12px; }
+  .chips small { color:var(--dim); margin-left:6px; }
+  .err { color:#ff7b7b; }
   @media (max-width:820px){ main{grid-template-columns:1fr} nav{border-right:0;border-bottom:1px solid var(--line)} section{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
-<header><h1>Clipper</h1><span id="count"></span></header>
-<main>
+<header><h1>Clipper</h1><span id="count"></span>
+  <div class="tabs"><button id="tab-clips" aria-pressed="true">Clip</button><button id="tab-analysis" aria-pressed="false">Analisis viral</button></div>
+</header>
+<div id="analysis" hidden>
+  <form id="aform"><input id="url" type="url" placeholder="Tempel link YouTube..." required><button id="go">Analisis</button></form>
+  <div id="astatus" class="empty"></div>
+  <div id="aresult"></div>
+</div>
+<main id="clipsview">
   <nav id="list" aria-label="Daftar clip"></nav>
   <div id="detail"></div>
 </main>
@@ -208,6 +302,59 @@ fetch("/api/clips", {cache:"no-store"}).then(r => r.json()).then(clips => {
     if (i === 0) show(c, b);
   });
 });
+
+function tab(name) {
+  document.getElementById("analysis").hidden = name !== "analysis";
+  document.getElementById("clipsview").hidden = name !== "clips";
+  document.getElementById("tab-clips").setAttribute("aria-pressed", name === "clips");
+  document.getElementById("tab-analysis").setAttribute("aria-pressed", name === "analysis");
+}
+document.getElementById("tab-clips").onclick = () => tab("clips");
+document.getElementById("tab-analysis").onclick = () => tab("analysis");
+
+const LABEL = {chat:"Chat", komentar:"Komentar", replay:"Replay", audio:"Audio", konten:"Isi"};
+function renderAnalysis(a) {
+  const r = document.getElementById("aresult"); r.replaceChildren();
+  if (a.title) r.append(el("h2", "Video"), el("div", a.title + " (" + fmt(a.duration) + ")", "box"));
+  r.append(el("h2", "Rumus skor"), el("div", a.formula.text, "box"));
+  const wmax = Math.max(...Object.values(a.formula.weights));
+  Object.entries(a.formula.weights).forEach(([k, w]) => {
+    const row = el("div", null, "wrow"); const bar = el("i"); bar.style.width = (w / wmax * 220) + "px";
+    const note = a.signals_present[k] === false ? " (tidak ada di video ini, bobot dibagi ulang)" : "";
+    row.append(el("span", LABEL[k] || k), bar, el("small", w.toFixed(2) + note)); r.append(row);
+  });
+  r.append(el("div", "Jendela " + a.formula.window_s + " dtk. Clip mulai " + a.formula.lookback[0] + "-" + a.formula.lookback[1] +
+    " dtk sebelum puncak, durasi " + a.formula.clip[0] + "-" + a.formula.clip[1] + " dtk.", "empty"));
+  r.append(el("h2", "Skor per jendela waktu"));
+  const bars = el("div", null, "bars"); const top = Math.max(...a.windows.map(w => w.score), 0.0001);
+  a.windows.forEach(w => { const b = el("div"); b.style.height = Math.max(2, w.score / top * 100) + "%";
+    b.title = fmt(w.start) + " skor " + w.score.toFixed(2); bars.append(b); });
+  const axis = el("div", null, "axis"); axis.append(el("span", "0:00"), el("span", fmt(a.duration))); r.append(bars, axis);
+  r.append(el("h2", "Momen paling berpotensi viral"));
+  if (!a.top_moments.length) r.append(el("div", "Tidak ada sinyal menonjol (video tanpa chat, komentar, atau most replayed).", "box"));
+  a.top_moments.forEach((m, i) => r.append(el("div", (i + 1) + ". " + fmt(m.start) + "-" + fmt(m.end) +
+    "  skor " + m.score.toFixed(2) + "  -  " + m.reason, "box")));
+  r.append(el("h2", "Kata yang paling sering muncul"));
+  const chips = el("div", null, "chips");
+  a.top_words.forEach(w => { const c = el("span", w.word); c.append(el("small", String(w.count))); chips.append(c); });
+  r.append(chips);
+}
+document.getElementById("aform").onsubmit = async ev => {
+  ev.preventDefault();
+  const st = document.getElementById("astatus"); st.className = "empty"; st.textContent = "Mengambil data video...";
+  document.getElementById("aresult").replaceChildren();
+  const res = await fetch("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({url: document.getElementById("url").value})});
+  const body = await res.json();
+  if (!res.ok) { st.className = "err"; st.textContent = body.error; return; }
+  for (;;) {
+    await new Promise(ok => setTimeout(ok, 1000));
+    const job = await (await fetch("/api/jobs/" + body.id, {cache:"no-store"})).json();
+    if (job.status === "running") continue;
+    if (job.status === "error") { st.className = "err"; st.textContent = "Gagal: " + job.error; return; }
+    st.textContent = ""; renderAnalysis(job.analysis); return;
+  }
+};
 </script>
 </body>
 </html>

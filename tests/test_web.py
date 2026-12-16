@@ -95,3 +95,93 @@ def test_media_blocks_path_traversal_and_unknown_files(server):
         status, _, body = get(base + path)
         assert status == 404, path
         assert b"jangan bocor" not in body
+
+
+# ---------- analisis viral (tempel link) ----------
+import shutil
+import time
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def fake_fetcher(url, out):
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIX / "info.json", out / "abc.info.json")
+    shutil.copy(FIX / "chat.jsonl", out / "abc.live_chat.json")
+    shutil.copy(FIX / "sample.vtt", out / "abc.id-orig.vtt")
+    return out / "abc.info.json"
+
+
+def failing_fetcher(url, out):
+    raise RuntimeError("yt-dlp gagal")
+
+
+@pytest.fixture
+def analyze_server(tmp_path):
+    def start(fetcher):
+        srv = make_server(tmp_path, port=0, fetcher=fetcher)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        servers.append(srv)
+        return f"http://127.0.0.1:{srv.server_address[1]}"
+
+    servers = []
+    yield start
+    for s in servers:
+        s.shutdown()
+        s.server_close()
+
+
+def post(url, payload, headers=None):
+    h = {"Content-Type": "application/json", **(headers or {})}
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=h, method="POST")
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def wait_job(base, job_id):
+    for _ in range(100):
+        _, _, body = get(f"{base}/api/jobs/{job_id}")
+        job = json.loads(body)
+        if job["status"] != "running":
+            return job
+        time.sleep(0.05)
+    raise AssertionError("job tidak selesai")
+
+
+def test_analyze_job_returns_analysis(analyze_server):
+    base = analyze_server(fake_fetcher)
+    status, body = post(base + "/api/analyze", {"url": "https://www.youtube.com/watch?v=abc"})
+    assert status == 202
+    job = wait_job(base, body["id"])
+    assert job["status"] == "done"
+    assert job["analysis"]["top_moments"]
+    assert job["analysis"]["formula"]["weights"]["chat"] == 0.30
+
+
+def test_analyze_reports_fetch_error(analyze_server):
+    base = analyze_server(failing_fetcher)
+    _, body = post(base + "/api/analyze", {"url": "https://youtu.be/abc"})
+    job = wait_job(base, body["id"])
+    assert job["status"] == "error" and "yt-dlp gagal" in job["error"]
+
+
+def test_analyze_rejects_non_youtube_url(analyze_server):
+    base = analyze_server(fake_fetcher)
+    for bad in ("file:///etc/passwd", "http://evil.example/x", "bukan url", "", "https://youtube.com.evil.example/x"):
+        status, _ = post(base + "/api/analyze", {"url": bad})
+        assert status == 400, bad
+
+
+def test_analyze_rejects_cross_site_origin(analyze_server):
+    base = analyze_server(fake_fetcher)
+    status, _ = post(base + "/api/analyze", {"url": "https://youtu.be/abc"}, {"Origin": "http://evil.example"})
+    assert status == 403
+
+
+def test_unknown_job_is_404(analyze_server):
+    base = analyze_server(fake_fetcher)
+    status, _, _ = get(base + "/api/jobs/tidak-ada")
+    assert status == 404

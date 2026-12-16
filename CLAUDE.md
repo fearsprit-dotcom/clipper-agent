@@ -18,7 +18,10 @@ Membuat clip TikTok dari video panjang (live game, podcast). Balas pengguna dala
 
 Selesai: Task 1-16, 17, 18 dan penampil web. Semua modul dan lima agent (momen, tampilan, reviewer, manager, upload) ada; CLI: serve, prep, render, fetch, score, transcribe, review, export, report, bench, enqueue, run-local.
 
+Web lokal (`python -m clipper serve`): tab "Analisis viral" menerima link YouTube, mengambil metadata saja, lalu menampilkan rumus skor, kurva skor per jendela, momen teratas, dan kata tersering (`clipper/analyze.py`, `/api/analyze`).
+
 Belum:
+- Form link yang membuat clip otomatis (pekerja `work`, Task 19); tab analisis baru menampilkan
 - CLI `work` (menjalankan job antrian) dan alur otomatis penuh dari URL; agent masih dijalankan bergantian
 - Task 15: hanya `alpha`/`blend`; pelatihan LightGBM menunggu 50+ clip berlabel
 - `scripts/update.ps1` belum diuji; `gh release create v0.1.0` menunggu izin pengguna
