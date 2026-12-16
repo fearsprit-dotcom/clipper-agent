@@ -135,3 +135,9 @@ def test_cli_bench_writes_machine_yaml_from_example(tmp_path):
     assert r.returncode == 0
     assert out.exists()
     assert "whisper_model" in out.read_text(encoding="utf-8")
+
+
+def test_cli_enqueue_writes_pending_jobs(tmp_path):
+    r = run("enqueue", "--queue", str(tmp_path), "--source", "video.mp4", "--duration", "7200")
+    assert r.returncode == 0, r.stderr
+    assert len(list((tmp_path / "pending").glob("*.json"))) == 2

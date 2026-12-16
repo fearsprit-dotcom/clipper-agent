@@ -59,6 +59,12 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("bench", help="siapkan machine.yaml untuk komputer ini")
     s.add_argument("--out", default=None, help="tujuan machine.yaml (default: machine.yaml di folder proyek)")
 
+    s = sub.add_parser("enqueue", help="pecah video panjang per jam dan antrekan job (lokal per mesin)")
+    s.add_argument("--queue", required=True, help="folder antrian (pending/, running/, done/, failed/)")
+    s.add_argument("--source", required=True, help="URL atau file video")
+    s.add_argument("--duration", type=float, required=True, help="durasi video (detik)")
+    s.add_argument("--only", type=int, nargs="*", default=None, help="nomor potongan (1-based) yang diantrekan")
+
     s = sub.add_parser("run-local", help="seluruh alur untuk file video lokal, tanpa jaringan")
     s.add_argument("video")
     s.add_argument("--out", required=True, help="folder tujuan clip1/, clip2/, ...")
@@ -119,6 +125,11 @@ def main(argv: list[str] | None = None) -> None:
         if not out.exists():
             _shutil.copy2(CONFIG / "machine.example.yaml", out)
         print(out)
+    elif args.cmd == "enqueue":
+        from clipper.queue import enqueue
+
+        for job in enqueue(Path(args.queue), args.source, args.duration, args.only):
+            print(f"{job.id} {job.start:.0f}-{job.end:.0f}")
     elif args.cmd == "run-local":
         _cmd_run_local(args)
 
