@@ -108,9 +108,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "review":
         _cmd_review(args)
     elif args.cmd == "export":
+        from clipper.post import read_post
         from clipper.upload import export_ready
 
-        dest = export_ready(Path(args.dir) / "clip.mp4", Path(args.dir) / "post.txt", Path(args.ready))
+        d = Path(args.dir)
+        dest = export_ready(d / "clip.mp4", read_post(d / "post.txt"), Path(args.ready))
         print(dest)
     elif args.cmd == "report":
         from clipper.run import Run
