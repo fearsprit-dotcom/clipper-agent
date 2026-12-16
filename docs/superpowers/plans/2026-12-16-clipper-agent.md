@@ -252,6 +252,22 @@ Tiap task tetap diakhiri commit dan push. Task 7/8/9 saling bebas setelah Task 1
 - [ ] **Step 2–4:** FAIL → implement → PASS; ukur `face_boxes` pada klip nyata (target < 10 detik untuk 59 detik).
 - [ ] **Step 5:** render ulang clip nyata dengan layout split dan uji `h264_qsv`; commit `feat: layout split dan deteksi wajah cepat` + push.
 
+### Task 18: Umpan balik visual pengguna (wajah di atas, subtitle per frasa, HD, kata salah)
+
+**Files:** Modify `clipper/config.py`, `clipper/render.py`, `clipper/subtitles.py`, `clipper/transcribe.py`, `config/style.yaml`, `config/glossary.txt`; Create `clipper/terms.py`; Test `tests/test_layout.py`, `tests/test_subtitles.py`, `tests/test_terms.py`, `tests/test_transcribe.py`
+
+**Interfaces:** Produces:
+`Layout.cam_position: str = "top"` (`top|bottom`); `split_geometry(...)["seam_y"]`, `["cam_top"]`;
+`split_subtitle_margin(geometry, below_px=110)` = `out_h - seam_y - below_px` (teks menumpang di sambungan, tidak menutupi wajah);
+`Style.subtitle_mode = "phrase"`, `Style.max_words = 6`, `Style.max_chars = 30`;
+`chunk_phrases(words, max_words, max_chars, pause_s=0.5)`; `build_ass_phrases(phrases, style, width, height, margin_v=None, margin_lr=60, keywords=())` (satu Dialogue per frasa, animasi pop, sorotan hanya pada angka/uang/`keywords`, font mengecil bila baris > 16 huruf);
+`mine_terms(title, description, tags, chat_texts, glossary, max_terms=30) -> list[str]`; `window_caption(segments, start, end) -> str` (tanpa `[musik]`);
+`transcribe_clip(media, model, language=None, hotwords=None)`.
+
+- HD: `crf 18`, `unsharp` setelah scale pada panel yang diperbesar (kamera, dan crop 9:16 podcast), panel game cukup tajam ringan. File di `ready/` adalah render asli, bukan hasil kompres ulang.
+- Kata salah: uji nyata (model small, klip 58,7 dtk) — `hotwords` memperbaiki "necessary"/"NMAX" dan memunculkan kembali "jujur sih"; `initial_prompt` menimbulkan salah baru; "heif" untuk "have" tetap salah di semua opsi → hanya bisa diperbaiki oleh koreksi berbasis arti (agent Tampilan, Task 12: teks whisper + `window_caption` + `mine_terms` → teks benar → `align_corrected`) dan `config/glossary.txt`.
+- [ ] Tes dulu (RED), implementasi (GREEN), render klip nyata dan lihat frame-nya, commit + push per bagian.
+
 ---
 
 ## Self-Review

@@ -16,7 +16,8 @@ def inside(rect, px, py):
 
 def test_load_layout_defaults():
     lay = load_layout(ROOT / "config" / "style.yaml")
-    assert (lay.mode, lay.game_pct, lay.cam_zoom) == ("split", 0.5, 2.0)
+    assert (lay.mode, lay.cam_position) == ("split", "top")
+    assert 0.4 <= lay.game_pct <= 0.7 and lay.cam_zoom >= 1.0
 
 
 def test_split_geometry_contains_face_and_stays_in_frame():
@@ -78,3 +79,47 @@ def test_follow_face_cmd_forces_square_pixels():
 
     cmd = build_ffmpeg_cmd(Path("in.mp4"), Path("s.ass"), Path("out.mp4"), 0.0, 5.0, [(0.0, 0.5)], "libx264")
     assert "setsar=1" in cmd[cmd.index("-vf") + 1]
+
+
+def _fc(position):
+    from dataclasses import replace
+
+    g = split_geometry(1920, 1080, (0.88, 0.80, 0.07, 0.12), replace(LAYOUT, cam_position=position, game_pct=0.6))
+    cmd = build_split_cmd(Path("in.mp4"), Path("s.ass"), Path("out.mp4"), 0.0, 5.0, g, "libx264")
+    return g, cmd[cmd.index("-filter_complex") + 1]
+
+
+def test_face_panel_goes_on_top():
+    g, fc = _fc("top")
+    assert (g["game_h"], g["cam_h"], g["seam_y"]) == (1152, 768, 768)
+    assert "[cam][game]vstack=inputs=2" in fc
+
+
+def test_face_panel_can_go_bottom():
+    g, fc = _fc("bottom")
+    assert g["seam_y"] == 1152
+    assert "[game][cam]vstack=inputs=2" in fc
+
+
+def test_split_subtitle_straddles_the_seam():
+    from clipper.render import split_subtitle_margin
+
+    g, _ = _fc("top")
+    assert split_subtitle_margin(g, below_px=110) == 1920 - 768 - 110
+
+
+def test_upscaled_panels_are_sharpened():
+    from clipper.render import build_ffmpeg_cmd
+
+    _, fc = _fc("top")
+    cam_chain = next(c for c in fc.split(";") if c.endswith("[cam]"))
+    assert "unsharp=" in cam_chain
+    cmd = build_ffmpeg_cmd(Path("in.mp4"), Path("s.ass"), Path("out.mp4"), 0.0, 5.0, [(0.0, 0.5)], "libx264")
+    assert "unsharp=" in cmd[cmd.index("-vf") + 1]
+
+
+def test_x264_quality_is_high():
+    from clipper.render import _enc_args
+
+    args = _enc_args("libx264")
+    assert int(args[args.index("-crf") + 1]) <= 18

@@ -5,7 +5,12 @@ highlight: "#FFD400"
 outline: 4
 bottom_margin_pct: 0.22
 right_margin_pct: 0.15
+subtitle:
+  mode: phrase       # phrase = satu frasa tampil sekaligus; word = karaoke per kata
+  max_words: 6
+  max_chars: 30
 layout:
-  mode: split        # split = game atas + facecam bawah; follow_face = crop 9:16 ikut wajah (podcast)
-  game_pct: 0.5
-  cam_zoom: 2.0
+  mode: split        # split = wajah + game ditumpuk; follow_face = crop 9:16 ikut wajah (podcast)
+  cam_position: top  # top = wajah di atas, game di bawah; bottom = sebaliknya
+  game_pct: 0.58
+  cam_zoom: 1.6      # makin kecil makin tajam tapi wajah makin kecil

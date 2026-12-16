@@ -49,10 +49,15 @@ def _x_expr(crop_x: list[tuple[float, float]]) -> str:
     return f"max(0,min(iw-ow,{expr}*iw-ow/2))"
 
 
+# Penajaman hanya luma. Panel yang diperbesar (facecam, crop 9:16) kehilangan detail saat scale, jadi lebih kuat.
+_SHARP_UPSCALED = "unsharp=5:5:0.9:5:5:0.0"
+_SHARP_LIGHT = "unsharp=3:3:0.4:3:3:0.0"
+
+
 def _enc_args(encoder: str) -> list[str]:
     if encoder == "libx264":
-        return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p"]
-    return ["-c:v", encoder, "-global_quality", "24", "-preset", "veryfast", "-pix_fmt", "nv12"]
+        return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
+    return ["-c:v", encoder, "-global_quality", "20", "-preset", "veryfast", "-pix_fmt", "nv12"]
 
 
 def resolve_layout(mode: str, face: tuple[float, float, float, float] | None) -> str:
@@ -68,7 +73,10 @@ def split_geometry(
     src_w: int, src_h: int, face: tuple[float, float, float, float], layout: Layout,
     out_w: int = 1080, out_h: int = 1920,
 ) -> dict:
-    """Area crop (x,y,w,h piksel genap) untuk game (atas) dan facecam diperbesar (bawah)."""
+    """Area crop (x,y,w,h piksel genap) untuk panel game dan facecam diperbesar.
+
+    `layout.cam_position` menentukan susunan; `seam_y` = batas panel atas dan bawah (piksel dari atas).
+    """
     game_h = round(out_h * layout.game_pct)
     cam_h = out_h - game_h
     gw, gh = src_h * out_w / game_h, float(src_h)
@@ -80,16 +88,21 @@ def split_geometry(
     cw = _even(out_w / layout.cam_zoom)
     ch = _even(cw * cam_h / out_w)
     x0 = _even(min(max(round(face[0] * src_w - cw / 2), 0), src_w - cw))
-    y0 = _even(min(max(round(face[1] * src_h - 0.38 * ch), 0), src_h - ch))
+    y0 = _even(min(max(round(face[1] * src_h - 0.42 * ch), 0), src_h - ch))
+    cam_top = layout.cam_position != "bottom"
     return {
         "game_crop": (gx, gy, gw, gh), "cam_crop": (x0, y0, cw, ch),
         "game_h": game_h, "cam_h": cam_h, "out_w": out_w, "out_h": out_h,
+        "cam_top": cam_top, "seam_y": cam_h if cam_top else game_h,
     }
 
 
-def split_subtitle_margin(geometry: dict, gap_px: int = 24) -> int:
-    """MarginV agar teks berakhir `gap_px` di atas sambungan game/kamera (tidak menutupi wajah)."""
-    return geometry["out_h"] - geometry["game_h"] + gap_px
+def split_subtitle_margin(geometry: dict, below_px: int = 110) -> int:
+    """MarginV (dari tepi bawah) agar dasar teks `below_px` di bawah sambungan panel.
+
+    Teks dua baris jadi menumpang di sambungan: menutupi bahu facecam dan tepi atas game, bukan wajah.
+    """
+    return geometry["out_h"] - geometry["seam_y"] - below_px
 
 
 def build_split_cmd(
@@ -98,11 +111,12 @@ def build_split_cmd(
     gx, gy, gw, gh = geometry["game_crop"]
     cx, cy, cw, ch = geometry["cam_crop"]
     w, game_h, cam_h = geometry["out_w"], geometry["game_h"], geometry["cam_h"]
+    order = "[cam][game]" if geometry.get("cam_top", True) else "[game][cam]"
     fc = (
         "[0:v]split=2[g][c];"
-        f"[g]crop={gw}:{gh}:{gx}:{gy},scale={w}:{game_h}:flags=lanczos,setsar=1[game];"
-        f"[c]crop={cw}:{ch}:{cx}:{cy},scale={w}:{cam_h}:flags=lanczos,setsar=1[cam];"
-        f"[game][cam]vstack=inputs=2[stk];[stk]ass='{ffmpeg_filter_path(ass)}'[v]"
+        f"[g]crop={gw}:{gh}:{gx}:{gy},scale={w}:{game_h}:flags=lanczos,setsar=1,{_SHARP_LIGHT}[game];"
+        f"[c]crop={cw}:{ch}:{cx}:{cy},scale={w}:{cam_h}:flags=lanczos,setsar=1,{_SHARP_UPSCALED}[cam];"
+        f"{order}vstack=inputs=2[stk];[stk]ass='{ffmpeg_filter_path(ass)}'[v]"
     )
     return [
         "ffmpeg", "-y", "-v", "error",
@@ -133,7 +147,7 @@ def build_ffmpeg_cmd(
 ) -> list[str]:
     vf = (
         f"crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='{_x_expr(crop_x)}':y='(ih-oh)/2',"
-        f"scale=1080:1920,setsar=1,ass='{ffmpeg_filter_path(ass)}'"
+        f"scale=1080:1920:flags=lanczos,setsar=1,{_SHARP_UPSCALED},ass='{ffmpeg_filter_path(ass)}'"
     )
     enc = _enc_args(encoder)
     return [

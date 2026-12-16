@@ -27,13 +27,17 @@ class Style:
     outline: int
     bottom_margin_pct: float
     right_margin_pct: float
+    subtitle_mode: str = "phrase"   # "phrase" (per frasa, satu tampilan) | "word" (karaoke per kata)
+    max_words: int = 6
+    max_chars: int = 30
 
 
 @dataclass(frozen=True)
 class Layout:
-    mode: str          # "split" (game atas + facecam bawah) | "follow_face" (crop 9:16 ikut wajah)
+    mode: str          # "split" (facecam + game ditumpuk) | "follow_face" (crop 9:16 ikut wajah)
     game_pct: float    # tinggi area game dari tinggi output (split)
     cam_zoom: float    # perbesaran facecam (split): lebar crop = lebar output / zoom
+    cam_position: str = "top"   # "top" = wajah di atas, game di bawah | "bottom"
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,7 @@ def load_scoring(path: Path) -> Scoring:
 
 def load_style(path: Path) -> Style:
     d = _read(path)
+    sub = d.get("subtitle", {})
     return Style(
         font=d["font"],
         size=int(d["size"]),
@@ -74,6 +79,9 @@ def load_style(path: Path) -> Style:
         outline=int(d["outline"]),
         bottom_margin_pct=float(d["bottom_margin_pct"]),
         right_margin_pct=float(d["right_margin_pct"]),
+        subtitle_mode=sub.get("mode", "phrase"),
+        max_words=int(sub.get("max_words", 6)),
+        max_chars=int(sub.get("max_chars", 30)),
     )
 
 
@@ -81,8 +89,9 @@ def load_layout(path: Path) -> Layout:
     d = _read(path).get("layout", {})
     return Layout(
         mode=d.get("mode", "split"),
-        game_pct=float(d.get("game_pct", 0.5)),
-        cam_zoom=float(d.get("cam_zoom", 2.0)),
+        game_pct=float(d.get("game_pct", 0.58)),
+        cam_zoom=float(d.get("cam_zoom", 1.6)),
+        cam_position=d.get("cam_position", "top"),
     )
 
 

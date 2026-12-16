@@ -1,3 +1,8 @@
 # Perbaikan kata yang sering salah didengar whisper. Format: salah=benar
-# Contoh:
-# wa tsap=WhatsApp
+# Ditambah otomatis dari koreksi pengguna; huruf kecil/besar pada sisi kiri tidak berpengaruh.
+heif=have
+necesari=necessary
+tersesari=necessary
+n-max=NMAX
+enmac=NMAX
+nmac=NMAX
