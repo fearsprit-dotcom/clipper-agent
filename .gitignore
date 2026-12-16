@@ -1,0 +1,16 @@
+﻿# rahasia dan data lokal, tidak boleh masuk repo atau zip
+.env
+machine.yaml
+inbox/
+work/
+runs/
+ready/
+models/*.bin
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+.venv/
+__pycache__/
+dist/
