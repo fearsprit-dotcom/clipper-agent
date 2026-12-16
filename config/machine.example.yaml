@@ -1,0 +1,11 @@
+# Salin ke machine.yaml (tidak masuk repo). `python -m clipper bench` mengisinya otomatis.
+whisper_model: small
+encoder: libx264
+parallel: 1
+clips: 5
+budgets:
+  fetch: 60
+  score: 120
+  download: 120
+  transcribe: 300
+  render: 180

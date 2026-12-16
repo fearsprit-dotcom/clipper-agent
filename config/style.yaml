@@ -1,0 +1,7 @@
+font: Arial Black
+size: 78
+primary: "#FFFFFF"
+highlight: "#FFD400"
+outline: 4
+bottom_margin_pct: 0.22
+right_margin_pct: 0.15

@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+
+@dataclass(frozen=True)
+class Scoring:
+    weights: dict[str, float]
+    window_s: int
+    lookback_min: int
+    lookback_max: int
+    clip_min: int
+    clip_max: int
+    top_n: int
+    reaction_words: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Style:
+    font: str
+    size: int
+    primary: str
+    highlight: str
+    outline: int
+    bottom_margin_pct: float
+    right_margin_pct: float
+
+
+@dataclass(frozen=True)
+class Machine:
+    whisper_model: str
+    encoder: str
+    parallel: int
+    clips: int
+    budgets: dict[str, float]
+
+
+def _read(path: Path) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def load_scoring(path: Path) -> Scoring:
+    d = _read(path)
+    return Scoring(
+        weights={k: float(v) for k, v in d["weights"].items()},
+        window_s=int(d["window_s"]),
+        lookback_min=int(d["lookback_min"]),
+        lookback_max=int(d["lookback_max"]),
+        clip_min=int(d["clip_min"]),
+        clip_max=int(d["clip_max"]),
+        top_n=int(d["top_n"]),
+        reaction_words=tuple(d.get("reaction_words", [])),
+    )
+
+
+def load_style(path: Path) -> Style:
+    d = _read(path)
+    return Style(
+        font=d["font"],
+        size=int(d["size"]),
+        primary=d["primary"],
+        highlight=d["highlight"],
+        outline=int(d["outline"]),
+        bottom_margin_pct=float(d["bottom_margin_pct"]),
+        right_margin_pct=float(d["right_margin_pct"]),
+    )
+
+
+def load_machine(path: Path) -> Machine:
+    d = _read(path)
+    return Machine(
+        whisper_model=d["whisper_model"],
+        encoder=d["encoder"],
+        parallel=int(d["parallel"]),
+        clips=int(d["clips"]),
+        budgets={k: float(v) for k, v in d["budgets"].items()},
+    )
+
+
+def load_glossary(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        wrong, right = line.split("=", 1)
+        out[wrong.strip().lower()] = right.strip()
+    return out

@@ -1,0 +1,13 @@
+weights:
+  chat: 0.30
+  komentar: 0.15
+  replay: 0.15
+  audio: 0.10
+  konten: 0.30
+window_s: 10
+lookback_min: 20
+lookback_max: 45
+clip_min: 20
+clip_max: 60
+top_n: 5
+reaction_words: [wkwk, wkwkwk, haha, anjir, gila, klip, clip, lol, lmao, mantap, wow]

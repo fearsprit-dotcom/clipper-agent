@@ -1,0 +1,3 @@
+# Perbaikan kata yang sering salah didengar whisper. Format: salah=benar
+# Contoh:
+# wa tsap=WhatsApp

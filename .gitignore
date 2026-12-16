@@ -14,3 +14,4 @@ models/*.bin
 .venv/
 __pycache__/
 dist/
+.superpowers/
