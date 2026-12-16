@@ -9,6 +9,21 @@ from clipper.types import Word
 _MIN_WORD_S = 0.05
 
 
+_HOTWORDS_MAX_CHARS = 160   # prompt whisper terbatas; daftar panjang membuatnya berputar/lambat
+
+
+def _cap_hotwords(terms: list[str], limit: int = _HOTWORDS_MAX_CHARS) -> str | None:
+    out: list[str] = []
+    used = 0
+    for t in terms:
+        add = len(t) + (2 if out else 0)
+        if used + add > limit:
+            break
+        out.append(t)
+        used += add
+    return ", ".join(out) or None
+
+
 def transcribe_clip(
     media: Path, model: str, language: str | None = None, hotwords: list[str] | None = None
 ) -> list[Word]:
@@ -21,7 +36,7 @@ def transcribe_clip(
     wm = WhisperModel(model, device="cpu", compute_type="int8")
     segments, _ = wm.transcribe(
         str(media), language=language, word_timestamps=True, vad_filter=True,
-        hotwords=", ".join(hotwords) if hotwords else None,
+        hotwords=_cap_hotwords(hotwords) if hotwords else None,
     )
     words: list[Word] = []
     for seg in segments:

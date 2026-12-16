@@ -77,3 +77,25 @@ def test_transcribe_passes_hotwords(monkeypatch):
     assert seen["hotwords"] == "have, NMAX" and seen["language"] == "id"
     transcribe_clip(Path("x.mp4"), "small", "id")
     assert seen["hotwords"] is None
+
+
+def test_hotwords_are_capped_in_length(monkeypatch):
+    import faster_whisper
+
+    from clipper.transcribe import transcribe_clip
+
+    seen = {}
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def transcribe(self, media, **kw):
+            seen.update(kw)
+            return [], None
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Fake)
+    transcribe_clip(Path("x.mp4"), "small", "id", hotwords=[f"istilah{i:02d}" for i in range(60)])
+    assert len(seen["hotwords"]) <= 160
+    assert not seen["hotwords"].endswith(("," , " ", "istilah"))  # tidak terpotong di tengah kata
+    assert seen["hotwords"].startswith("istilah00, istilah01")

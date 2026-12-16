@@ -24,3 +24,22 @@ def test_mine_terms_puts_glossary_targets_first_and_caps():
 def test_window_caption_keeps_overlap_and_drops_tags():
     segs = [Segment("sebelum", 0, 5), Segment("[musik] gue have", 9, 12), Segment("7 juta", 12, 15), Segment("sesudah", 30, 33)]
     assert window_caption(segs, 10, 14) == "gue have 7 juta"
+
+
+def test_mine_terms_ignores_urls_and_random_ids():
+    desc = "Subscribe https://youtube.com/channel/UCkszU2WH9gy1mb0dV-11UJg UCkszU2WH9gy1mb0dV-11UJg KsIfY6LzFoLM6AKanYDQAg"
+    chat = ["bGlzdGVuIGhlcmU9Z3J1cHM"] * 20  # token acak berulang di chat pun bukan istilah
+    terms = mine_terms("", desc, ["p2w"], chat, {})
+    assert all(len(t) <= 20 for t in terms)
+    assert not any("UCksz" in t or "KsIfY" in t or "bGlz" in t for t in terms)
+    assert "p2w" in terms  # tag yang wajar tetap dipakai
+
+
+def test_mine_terms_ignores_shouted_title_words():
+    terms = mine_terms("AKU BIKIN KOS KOSAN DI INDONESIA.... Juragan Kosan Kos Simulator 3D", "", [], [], {})
+    assert "Juragan" in terms and "Simulator" in terms and "3D" in terms
+    assert not {"AKU", "BIKIN", "INDONESIA"} & set(terms)
+
+
+def test_mine_terms_keeps_caps_in_normal_title():
+    assert "GTA" in mine_terms("Main GTA V Hari Ini", "", [], [], {})
