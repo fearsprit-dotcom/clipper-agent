@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> None:
 
     s = sub.add_parser("bench", help="siapkan machine.yaml untuk komputer ini")
     s.add_argument("--out", default=None, help="tujuan machine.yaml (default: machine.yaml di folder proyek)")
+    s.add_argument("--force", action="store_true", help="timpa machine.yaml yang sudah ada")
 
     s = sub.add_parser("enqueue", help="pecah video panjang per jam dan antrekan job (lokal per mesin)")
     s.add_argument("--queue", required=True, help="folder antrian (pending/, running/, done/, failed/)")
@@ -121,11 +122,13 @@ def main(argv: list[str] | None = None) -> None:
         for name, seconds in run.timings().items():
             print(f"{name}: {seconds:.1f}s")
     elif args.cmd == "bench":
-        import shutil as _shutil
+        from clipper.bench import detect_settings, write_machine
 
         out = Path(args.out) if args.out else CONFIG.parent / "machine.yaml"
-        if not out.exists():
-            _shutil.copy2(CONFIG / "machine.example.yaml", out)
+        if out.exists() and not args.force:
+            print(f"{out} sudah ada (pakai --force untuk menimpa)")
+        else:
+            write_machine(out, detect_settings())
         print(out)
     elif args.cmd == "enqueue":
         from clipper.queue import enqueue
