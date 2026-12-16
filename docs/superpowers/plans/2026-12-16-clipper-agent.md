@@ -234,6 +234,24 @@ Tiap task tetap diakhiri commit dan push. Task 7/8/9 saling bebas setelah Task 1
 - [ ] **Step 5:** commit `feat: pemecahan per jam dan antrian` + push.
 - Catatan: antrian bersifat lokal per mesin (konsisten dengan `inbox/` per mesin di desain). Subperintah CLI `enqueue` dan `work` ditambahkan di Task 12; metadata (chat, komentar, caption) diambil sekali per video lalu diiris menurut waktu tiap job.
 
+### Task 17: Layout split game+facecam dan deteksi wajah cepat (hasil uji URL nyata)
+
+**Files:** Modify `clipper/crop.py`, `clipper/render.py`, `clipper/subtitles.py`, `clipper/config.py`, `config/style.yaml`; Test `tests/test_render.py`, `tests/test_subtitles.py`, `tests/test_config.py`, `tests/test_crop.py`
+
+**Interfaces:** Produces:
+`Layout(mode:str,game_pct:float,cam_zoom:float)` + `load_layout(path:Path)->Layout` (kunci `layout:` di `style.yaml`; `mode` ∈ `split|follow_face`),
+`sample_gray_frames(video:Path,start:float,end:float,every_s:float=1.0,width:int=640)->list[np.ndarray]` (satu proses ffmpeg, bukan seek per sampel),
+`face_boxes(video,start,end,every_s=1.0)->list[tuple[float,float,float,float]|None]` (cx,cy,w,h ternormalisasi, wajah terbesar),
+`face_box_median(video,start,end,every_s=1.0)->tuple[float,float,float,float]|None`; `face_x_path` dibangun ulang di atas `face_boxes`,
+`split_geometry(src_w:int,src_h:int,face:tuple[float,float,float,float],layout:Layout,out_w:int=1080,out_h:int=1920)->dict` (kunci `game_crop`,`cam_crop` berisi `(x,y,w,h)` piksel genap dan dalam batas frame; `game_h`,`cam_h`; kotak kamera memuat pusat wajah),
+`resolve_layout(mode:str,face:tuple|None)->str` (`split` tanpa wajah → `follow_face`),
+`build_split_cmd(src,ass,out,start,end,geometry:dict,encoder)->list[str]` (filter_complex: crop game + crop kamera → `vstack` → `ass`),
+`build_ass(...,margin_v:int|None=None)` (margin_v menimpa margin bawah agar teks duduk di atas sambungan game/kamera: `out_h - game_h + 24`... teks berakhir 24 px di atas sambungan).
+
+- [ ] **Step 1:** Tes: `test_load_layout_defaults`, `test_split_geometry_contains_face_and_stays_in_frame` (1920x1080, wajah di (0.88,0.80) → cam_crop 540x480, di dalam frame, memuat pusat wajah; game_crop 1214x1080 tengah), `test_split_geometry_face_at_corner_is_clamped`, `test_resolve_layout_falls_back_without_face`, `test_face_boxes_normalizes_and_picks_largest` (detektor di-monkeypatch), `test_face_box_median_ignores_misses`, `test_build_split_cmd_has_vstack_and_ass`, `test_ass_margin_v_override`.
+- [ ] **Step 2–4:** FAIL → implement → PASS; ukur `face_boxes` pada klip nyata (target < 10 detik untuk 59 detik).
+- [ ] **Step 5:** render ulang clip nyata dengan layout split dan uji `h264_qsv`; commit `feat: layout split dan deteksi wajah cepat` + push.
+
 ---
 
 ## Self-Review

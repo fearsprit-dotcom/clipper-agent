@@ -61,11 +61,15 @@ def _split_index(tokens: list[str]) -> int | None:
     return best
 
 
-def build_ass(chunks: list[list[Word]], style: Style, width: int = 1080, height: int = 1920) -> str:
+def build_ass(
+    chunks: list[list[Word]], style: Style, width: int = 1080, height: int = 1920,
+    margin_v: int | None = None,
+) -> str:
+    """`margin_v` (piksel dari tepi bawah) menimpa margin bawah, mis. agar teks duduk di sambungan split."""
     primary = _bgr(style.primary)
     hl_tag = "{\\c&H" + _bgr(style.highlight) + "&}"
     reset_tag = "{\\c&H" + primary + "&}"
-    margin_v = round(height * style.bottom_margin_pct)
+    margin_v = round(height * style.bottom_margin_pct) if margin_v is None else margin_v
     margin_h = round(width * style.right_margin_pct)
     head = [
         "[Script Info]",

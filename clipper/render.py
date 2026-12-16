@@ -8,7 +8,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-from clipper.config import Machine
+from clipper.config import Layout, Machine
 
 
 @lru_cache(maxsize=None)
@@ -49,6 +49,84 @@ def _x_expr(crop_x: list[tuple[float, float]]) -> str:
     return f"max(0,min(iw-ow,{expr}*iw-ow/2))"
 
 
+def _enc_args(encoder: str) -> list[str]:
+    if encoder == "libx264":
+        return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p"]
+    return ["-c:v", encoder, "-global_quality", "24", "-preset", "veryfast", "-pix_fmt", "nv12"]
+
+
+def resolve_layout(mode: str, face: tuple[float, float, float, float] | None) -> str:
+    """`split` butuh posisi facecam; tanpa wajah terdeteksi jatuh kembali ke `follow_face`."""
+    return "follow_face" if mode == "split" and face is None else mode
+
+
+def _even(v: float) -> int:
+    return int(v) // 2 * 2
+
+
+def split_geometry(
+    src_w: int, src_h: int, face: tuple[float, float, float, float], layout: Layout,
+    out_w: int = 1080, out_h: int = 1920,
+) -> dict:
+    """Area crop (x,y,w,h piksel genap) untuk game (atas) dan facecam diperbesar (bawah)."""
+    game_h = round(out_h * layout.game_pct)
+    cam_h = out_h - game_h
+    gw, gh = src_h * out_w / game_h, float(src_h)
+    if gw > src_w:
+        gw, gh = float(src_w), src_w * game_h / out_w
+    gw, gh = _even(gw), _even(gh)
+    gx, gy = _even((src_w - gw) / 2), _even((src_h - gh) / 2)
+
+    cw = _even(out_w / layout.cam_zoom)
+    ch = _even(cw * cam_h / out_w)
+    x0 = _even(min(max(round(face[0] * src_w - cw / 2), 0), src_w - cw))
+    y0 = _even(min(max(round(face[1] * src_h - 0.38 * ch), 0), src_h - ch))
+    return {
+        "game_crop": (gx, gy, gw, gh), "cam_crop": (x0, y0, cw, ch),
+        "game_h": game_h, "cam_h": cam_h, "out_w": out_w, "out_h": out_h,
+    }
+
+
+def split_subtitle_margin(geometry: dict, gap_px: int = 24) -> int:
+    """MarginV agar teks berakhir `gap_px` di atas sambungan game/kamera (tidak menutupi wajah)."""
+    return geometry["out_h"] - geometry["game_h"] + gap_px
+
+
+def build_split_cmd(
+    src: Path, ass: Path, out: Path, start: float, end: float, geometry: dict, encoder: str,
+) -> list[str]:
+    gx, gy, gw, gh = geometry["game_crop"]
+    cx, cy, cw, ch = geometry["cam_crop"]
+    w, game_h, cam_h = geometry["out_w"], geometry["game_h"], geometry["cam_h"]
+    fc = (
+        "[0:v]split=2[g][c];"
+        f"[g]crop={gw}:{gh}:{gx}:{gy},scale={w}:{game_h}:flags=lanczos[game];"
+        f"[c]crop={cw}:{ch}:{cx}:{cy},scale={w}:{cam_h}:flags=lanczos[cam];"
+        f"[game][cam]vstack=inputs=2[stk];[stk]ass='{ffmpeg_filter_path(ass)}'[v]"
+    )
+    return [
+        "ffmpeg", "-y", "-v", "error",
+        "-ss", str(start), "-t", str(end - start), "-i", str(src),
+        "-filter_complex", fc, "-map", "[v]", "-map", "0:a?", *_enc_args(encoder),
+        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+        str(out),
+    ]
+
+
+def _exec(cmd: list[str], out: Path) -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg gagal ({r.returncode}): {r.stderr[-800:]}")
+    return out
+
+
+def render_split(
+    src: Path, ass: Path, out: Path, start: float, end: float, geometry: dict, encoder: str,
+) -> Path:
+    return _exec(build_split_cmd(src, ass, out, start, end, geometry, encoder), out)
+
+
 def build_ffmpeg_cmd(
     src: Path, ass: Path, out: Path, start: float, end: float,
     crop_x: list[tuple[float, float]], encoder: str,
@@ -57,10 +135,7 @@ def build_ffmpeg_cmd(
         f"crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='{_x_expr(crop_x)}':y='(ih-oh)/2',"
         f"scale=1080:1920,ass='{ffmpeg_filter_path(ass)}'"
     )
-    if encoder == "libx264":
-        enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
-    else:
-        enc = ["-c:v", encoder, "-global_quality", "23", "-preset", "veryfast", "-pix_fmt", "nv12"]
+    enc = _enc_args(encoder)
     return [
         "ffmpeg", "-y", "-v", "error",
         "-ss", str(start), "-t", str(end - start), "-i", str(src),

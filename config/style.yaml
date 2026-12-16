@@ -5,3 +5,7 @@ highlight: "#FFD400"
 outline: 4
 bottom_margin_pct: 0.22
 right_margin_pct: 0.15
+layout:
+  mode: split        # split = game atas + facecam bawah; follow_face = crop 9:16 ikut wajah (podcast)
+  game_pct: 0.5
+  cam_zoom: 2.0

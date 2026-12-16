@@ -30,6 +30,13 @@ class Style:
 
 
 @dataclass(frozen=True)
+class Layout:
+    mode: str          # "split" (game atas + facecam bawah) | "follow_face" (crop 9:16 ikut wajah)
+    game_pct: float    # tinggi area game dari tinggi output (split)
+    cam_zoom: float    # perbesaran facecam (split): lebar crop = lebar output / zoom
+
+
+@dataclass(frozen=True)
 class Machine:
     whisper_model: str
     encoder: str
@@ -67,6 +74,15 @@ def load_style(path: Path) -> Style:
         outline=int(d["outline"]),
         bottom_margin_pct=float(d["bottom_margin_pct"]),
         right_margin_pct=float(d["right_margin_pct"]),
+    )
+
+
+def load_layout(path: Path) -> Layout:
+    d = _read(path).get("layout", {})
+    return Layout(
+        mode=d.get("mode", "split"),
+        game_pct=float(d.get("game_pct", 0.5)),
+        cam_zoom=float(d.get("cam_zoom", 2.0)),
     )
 
 
