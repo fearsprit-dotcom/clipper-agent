@@ -1,3 +1,4 @@
+from pathlib import Path
 from clipper.transcribe import align_corrected, apply_glossary
 from clipper.types import Word
 
@@ -54,3 +55,25 @@ def test_align_corrected_only_insertions_and_deletions():
 def test_align_corrected_empty_text_returns_empty():
     assert align_corrected([W("a", 0.0, 1.0)], "   ") == []
     assert align_corrected([], "halo") == []
+
+
+def test_transcribe_passes_hotwords(monkeypatch):
+    import faster_whisper
+
+    from clipper.transcribe import transcribe_clip
+
+    seen = {}
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def transcribe(self, media, **kw):
+            seen.update(kw)
+            return [], None
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Fake)
+    transcribe_clip(Path("x.mp4"), "small", "id", hotwords=["have", "NMAX"])
+    assert seen["hotwords"] == "have, NMAX" and seen["language"] == "id"
+    transcribe_clip(Path("x.mp4"), "small", "id")
+    assert seen["hotwords"] is None

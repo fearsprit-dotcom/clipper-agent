@@ -49,9 +49,9 @@ def _clean(text: str) -> str:
     return text.replace("{", "(").replace("}", ")").replace("\\", "")
 
 
-def _split_index(tokens: list[str]) -> int | None:
+def _split_index(tokens: list[str], limit: int = _MAX_LINE_CHARS) -> int | None:
     """Indeks kata pertama baris ke-2, atau None bila cukup satu baris."""
-    if len(tokens) < 2 or len(" ".join(tokens)) <= _MAX_LINE_CHARS:
+    if len(tokens) < 2 or len(" ".join(tokens)) <= limit:
         return None
     best, best_diff = 1, None
     for k in range(1, len(tokens)):
@@ -105,6 +105,115 @@ def build_ass(
             events.append(
                 f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{''.join(parts)}"
             )
+    return "\n".join(head + events) + "\n"
+
+
+_SENTENCE_END = (".", "?", "!")
+_PHRASE_LINE_CHARS = 18
+_HOLD_S = 0.25
+_UNITS = {"juta", "jt", "ribu", "rb", "miliar", "milyar", "triliun", "ratus", "persen", "%"}
+
+
+def chunk_phrases(
+    words: list[Word], max_words: int = 6, max_chars: int = 30, pause_s: float = 0.5
+) -> list[list[Word]]:
+    """Kelompokkan kata jadi frasa utuh: putus di akhir kalimat, koma, atau jeda; tak melebihi batas."""
+    def chars(ws: list[Word]) -> int:
+        return len(" ".join(w.text for w in ws))
+
+    chunks: list[list[Word]] = []
+    cur: list[Word] = []
+    for i, w in enumerate(words):
+        if cur and (len(cur) + 1 > max_words or chars(cur + [w]) > max_chars):
+            chunks.append(cur)
+            cur = []
+        cur.append(w)
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        if nxt is None:
+            break
+        gap = nxt.start - w.end
+        if len(cur) >= 2 and (w.text.endswith(_SENTENCE_END) or gap > pause_s):
+            chunks.append(cur)
+            cur = []
+        elif len(cur) >= 3 and w.text.endswith((",", ";", ":")):
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    if len(chunks) >= 2 and len(chunks[-1]) == 1:  # kata yatim di akhir
+        prev, last = chunks[-2], chunks[-1]
+        if len(prev) + 1 <= max_words and chars(prev + last) <= max_chars:
+            prev.extend(last)
+            chunks.pop()
+        else:
+            while len(last) < 2 and len(prev) > 2:
+                last.insert(0, prev.pop())
+    return chunks
+
+
+def _emphasis(tokens: list[str], keywords: set[str]) -> list[bool]:
+    """Angka, satuan setelah angka (juta, ribu, ...), dan kata kunci disorot; selebihnya putih."""
+    out: list[bool] = []
+    for i, tok in enumerate(tokens):
+        bare = "".join(c for c in tok.lower() if c.isalnum() or c == "%")
+        is_num = any(c.isdigit() for c in tok)
+        after_num = i > 0 and out[i - 1] and any(c.isdigit() for c in tokens[i - 1]) and bare in _UNITS
+        out.append(is_num or after_num or bare in keywords)
+    return out
+
+
+def build_ass_phrases(
+    phrases: list[list[Word]], style: Style, width: int = 1080, height: int = 1920,
+    margin_v: int | None = None, margin_lr: int = 60, keywords: set[str] | frozenset[str] = frozenset(),
+) -> str:
+    """Satu Dialogue per frasa: muncul dengan animasi pop kecil; hanya angka dan kata kunci yang kuning."""
+    primary = _bgr(style.primary)
+    hl_tag = "{\\c&H" + _bgr(style.highlight) + "&}"
+    reset_tag = "{\\c&H" + primary + "&}"
+    margin_v = round(height * style.bottom_margin_pct) if margin_v is None else margin_v
+    kw = {k.lower() for k in keywords}
+    head = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {width}",
+        f"PlayResY: {height}",
+        "WrapStyle: 2",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,{style.font},{style.size},&H00{primary},&H00{primary},&H00000000,&H80000000,"
+        f"-1,0,0,0,100,100,0,0,1,{style.outline},3,2,{margin_lr},{margin_lr},{margin_v},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    events: list[str] = []
+    for n, phrase in enumerate(phrases):
+        tokens = [_clean(w.text) for w in phrase]
+        split = _split_index(tokens, _PHRASE_LINE_CHARS)
+        lines = [tokens] if split is None else [tokens[:split], tokens[split:]]
+        longest = max(len(" ".join(ln)) for ln in lines)
+        size = style.size
+        if longest > _PHRASE_LINE_CHARS:
+            size = max(int(style.size * 0.62), int(style.size * _PHRASE_LINE_CHARS / longest))
+        emph = _emphasis(tokens, kw)
+        parts: list[str] = []
+        for j, tok in enumerate(tokens):
+            if j > 0:
+                parts.append("\\N" if j == split else " ")
+            parts.append(f"{hl_tag}{tok}{reset_tag}" if emph[j] else tok)
+        start = phrase[0].start
+        end = phrase[-1].end + _HOLD_S
+        if n + 1 < len(phrases):
+            end = min(end, phrases[n + 1][0].start)
+        end = max(end, start + 0.1)
+        pop = "{\\fad(60,0)\\fscx82\\fscy82\\t(0,130,\\fscx100\\fscy100)" + (f"\\fs{size}" if size != style.size else "") + "}"
+        events.append(
+            f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{pop}{''.join(parts)}"
+        )
     return "\n".join(head + events) + "\n"
 
 

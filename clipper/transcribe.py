@@ -9,12 +9,20 @@ from clipper.types import Word
 _MIN_WORD_S = 0.05
 
 
-def transcribe_clip(media: Path, model: str, language: str | None = None) -> list[Word]:
-    """Transkrip per kata dengan faster-whisper (CPU, int8)."""
+def transcribe_clip(
+    media: Path, model: str, language: str | None = None, hotwords: list[str] | None = None
+) -> list[Word]:
+    """Transkrip per kata dengan faster-whisper (CPU, int8).
+
+    `hotwords` (nama/istilah video) membiasakan ejaan yang benar; diuji lebih baik daripada `initial_prompt`.
+    """
     from faster_whisper import WhisperModel
 
     wm = WhisperModel(model, device="cpu", compute_type="int8")
-    segments, _ = wm.transcribe(str(media), language=language, word_timestamps=True, vad_filter=True)
+    segments, _ = wm.transcribe(
+        str(media), language=language, word_timestamps=True, vad_filter=True,
+        hotwords=", ".join(hotwords) if hotwords else None,
+    )
     words: list[Word] = []
     for seg in segments:
         for w in seg.words or []:
