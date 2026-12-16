@@ -17,10 +17,21 @@ _MIN_CHAT_COUNT = 8       # istilah dari chat harus muncul sekurangnya sekian ka
 _MIN_PROPER_SHARE = 0.6   # dan sebagian besar ditulis kapital (NMAX, Windah), bukan kata biasa
 
 
+_ELONGATED = re.compile(r"(\w)\1{2,}|(\w{2,3}?)\2{2,}", re.IGNORECASE)   # NINJAAAAA, HAHAHAHA
+
+
 def _junk(tok: str) -> bool:
-    """ID acak/potongan URL (UCkszU2WH9gy..., KsIfY6Lz...): terlalu panjang atau huruf besar-kecil acak."""
+    """Bukan istilah: ID acak/potongan URL (UCkszU2WH9gy..., W8IfY, I2A-AY) atau teriakan memanjang."""
     flips = sum(1 for a, b in zip(tok, tok[1:]) if a.islower() and b.isupper())
-    return len(tok) > _MAX_TERM_LEN or flips >= 2
+    has_digit = any(c.isdigit() for c in tok)
+    mixed = any(c.islower() for c in tok) and any(c.isupper() for c in tok)
+    return (
+        len(tok) > _MAX_TERM_LEN or flips >= 2
+        or tok.startswith("-") or tok.endswith("-")
+        or (has_digit and mixed and len(tok) >= 5)
+        or (has_digit and "-" in tok)
+        or bool(_ELONGATED.search(tok))
+    )
 
 
 def _proper_looking(tok: str) -> bool:
@@ -69,13 +80,13 @@ def mine_terms(
 ) -> list[str]:
     """Daftar istilah untuk `hotwords` whisper.
 
-    Urutan: tujuan glosarium (ejaan yang sudah pasti benar), judul, chat (terbanyak dulu), tag, deskripsi.
+    Urutan: tujuan glosarium (ejaan yang sudah pasti benar), judul, tag, chat (terbanyak dulu), deskripsi.
     """
     out: list[str] = []
     seen: set[str] = set()
     for group in (
-        list(dict.fromkeys(glossary.values())), _from_title(title), _from_chat(chat_texts),
-        [t for t in tags if t.strip() and not _junk(t)], _from_description(description),
+        list(dict.fromkeys(glossary.values())), _from_title(title),
+        [t for t in tags if t.strip() and not _junk(t)], _from_chat(chat_texts), _from_description(description),
     ):
         for term in group:
             key = term.lower()

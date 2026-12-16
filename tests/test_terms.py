@@ -43,3 +43,17 @@ def test_mine_terms_ignores_shouted_title_words():
 
 def test_mine_terms_keeps_caps_in_normal_title():
     assert "GTA" in mine_terms("Main GTA V Hari Ini", "", [], [], {})
+
+
+def test_mine_terms_drops_short_id_fragments_and_elongations():
+    desc = "lihat I2A-AY dan W8IfY juga A8MfY- gF1Xp serta GTA"
+    chat = ["NINJAAAAA"] * 12 + ["HAHAHAHA"] * 12 + ["NMAX"] * 12
+    terms = mine_terms("", desc, [], chat, {})
+    assert "NMAX" in terms and "GTA" in terms
+    assert not {"I2A-AY", "W8IfY", "A8MfY-", "gF1Xp", "NINJAAAAA", "HAHAHAHA"} & set(terms)
+
+
+def test_mine_terms_puts_tags_before_chat():
+    chat = ["Windah"] * 12
+    terms = mine_terms("", "", ["kos simulator"], chat, {})
+    assert terms.index("kos simulator") < terms.index("Windah")
