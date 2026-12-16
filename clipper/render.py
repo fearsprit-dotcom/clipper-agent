@@ -77,6 +77,7 @@ def split_geometry(
 
     `layout.cam_position` menentukan susunan; `seam_y` = batas panel atas dan bawah (piksel dari atas).
     """
+    src_h = src_h - layout.trim_bottom_px   # tinggi sumber yang dipakai (tanpa taskbar di dasar)
     game_h = round(out_h * layout.game_pct)
     cam_h = out_h - game_h
     gw, gh = src_h * out_w / game_h, float(src_h)

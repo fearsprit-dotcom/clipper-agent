@@ -123,3 +123,18 @@ def test_x264_quality_is_high():
 
     args = _enc_args("libx264")
     assert int(args[args.index("-crf") + 1]) <= 18
+
+
+def test_trim_bottom_excludes_taskbar_from_both_panels():
+    from dataclasses import replace
+
+    g = split_geometry(1920, 1080, (0.88, 0.80, 0.07, 0.12), replace(LAYOUT, trim_bottom_px=40))
+    for key in ("game_crop", "cam_crop"):
+        x, y, w, h = g[key]
+        assert y + h <= 1040, key
+    assert inside(g["cam_crop"], 0.88 * 1920, 0.78 * 1080)
+
+
+def test_trim_bottom_default_changes_nothing():
+    a = split_geometry(1920, 1080, (0.88, 0.80, 0.07, 0.12), LAYOUT)
+    assert a["game_crop"][1] + a["game_crop"][3] == 1080

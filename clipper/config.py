@@ -38,6 +38,7 @@ class Layout:
     game_pct: float    # tinggi area game dari tinggi output (split)
     cam_zoom: float    # perbesaran facecam (split): lebar crop = lebar output / zoom
     cam_position: str = "top"   # "top" = wajah di atas, game di bawah | "bottom"
+    trim_bottom_px: int = 0     # buang sekian piksel dasar sumber (taskbar Windows yang ikut tertangkap)
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,7 @@ def load_layout(path: Path) -> Layout:
         game_pct=float(d.get("game_pct", 0.58)),
         cam_zoom=float(d.get("cam_zoom", 1.6)),
         cam_position=d.get("cam_position", "top"),
+        trim_bottom_px=int(d.get("trim_bottom_px", 0)),
     )
 
 

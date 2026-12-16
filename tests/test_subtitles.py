@@ -148,3 +148,26 @@ def test_phrase_ass_shrinks_font_for_long_line():
     import re
 
     assert int(re.search(r"\\fs(\d+)", ev).group(1)) < _phrase_style().size
+
+
+def test_phrases_split_long_runs_into_balanced_parts():
+    from clipper.subtitles import chunk_phrases
+
+    sizes = [len(p) for p in chunk_phrases(_w(*["kata"] * 13), 6, 30)]
+    assert sizes == [5, 4, 4]
+    assert [len(p) for p in chunk_phrases(_w(*["kata"] * 12), 6, 30)] == [6, 6]
+
+
+def test_phrases_follow_commas_before_word_count():
+    from clipper.subtitles import chunk_phrases
+
+    ws = _w("enggak", "necessary", "gitu,", "bukan", "orang", "have", "enggak,", "maksud", "gue", "itu")
+    got = [[w.text for w in p] for p in chunk_phrases(ws, 6, 30)]
+    assert got == [["enggak", "necessary", "gitu,"], ["bukan", "orang", "have", "enggak,"], ["maksud", "gue", "itu"]]
+
+
+def test_one_word_sentence_joins_the_next_phrase():
+    from clipper.subtitles import chunk_phrases
+
+    got = [[w.text for w in p] for p in chunk_phrases(_w("Nggak.", "seru", "banget", "gak", "sih"), 6, 30)]
+    assert got == [["Nggak.", "seru", "banget", "gak", "sih"]]

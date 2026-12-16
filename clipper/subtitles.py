@@ -115,40 +115,57 @@ _UNITS = {"juta", "jt", "ribu", "rb", "miliar", "milyar", "triliun", "ratus", "p
 
 
 def chunk_phrases(
-    words: list[Word], max_words: int = 6, max_chars: int = 30, pause_s: float = 0.5
+    words: list[Word], max_words: int = 6, max_chars: int = 30, pause_s: float = 0.4
 ) -> list[list[Word]]:
-    """Kelompokkan kata jadi frasa utuh: putus di akhir kalimat, koma, atau jeda; tak melebihi batas."""
+    """Kelompokkan kata jadi frasa: ikuti akhir kalimat, koma, dan jeda dulu; bagi rata bila terlalu panjang."""
     def chars(ws: list[Word]) -> int:
         return len(" ".join(w.text for w in ws))
 
-    chunks: list[list[Word]] = []
+    def fits(ws: list[Word]) -> bool:
+        return len(ws) <= max_words and chars(ws) <= max_chars
+
+    units: list[list[Word]] = []
     cur: list[Word] = []
     for i, w in enumerate(words):
-        if cur and (len(cur) + 1 > max_words or chars(cur + [w]) > max_chars):
-            chunks.append(cur)
-            cur = []
         cur.append(w)
-        nxt = words[i + 1] if i + 1 < len(words) else None
-        if nxt is None:
+        if i + 1 == len(words):
             break
-        gap = nxt.start - w.end
-        if len(cur) >= 2 and (w.text.endswith(_SENTENCE_END) or gap > pause_s):
-            chunks.append(cur)
-            cur = []
-        elif len(cur) >= 3 and w.text.endswith((",", ";", ":")):
-            chunks.append(cur)
+        gap = words[i + 1].start - w.end
+        if w.text.endswith(_SENTENCE_END) or (
+            len(cur) >= 2 and (w.text.endswith((",", ";", ":")) or gap > pause_s)
+        ):
+            units.append(cur)
             cur = []
     if cur:
-        chunks.append(cur)
-    if len(chunks) >= 2 and len(chunks[-1]) == 1:  # kata yatim di akhir
-        prev, last = chunks[-2], chunks[-1]
-        if len(prev) + 1 <= max_words and chars(prev + last) <= max_chars:
-            prev.extend(last)
-            chunks.pop()
+        units.append(cur)
+
+    merged: list[list[Word]] = []
+    for u in units:  # kata tunggal ("Nggak.") menempel ke frasa berikutnya
+        if merged and len(merged[-1]) == 1 and fits(merged[-1] + u):
+            merged[-1] = merged[-1] + u
         else:
-            while len(last) < 2 and len(prev) > 2:
-                last.insert(0, prev.pop())
-    return chunks
+            merged.append(u)
+    if len(merged) >= 2 and len(merged[-1]) == 1 and fits(merged[-2] + merged[-1]):
+        merged[-2] = merged[-2] + merged.pop()
+
+    out: list[list[Word]] = []
+    for u in merged:
+        if fits(u):
+            out.append(u)
+            continue
+        n = max(-(-len(u) // max_words), -(-chars(u) // max_chars))
+        while True:
+            base, extra = divmod(len(u), n)
+            parts, k = [], 0
+            for j in range(n):
+                size = base + (1 if j < extra else 0)
+                parts.append(u[k:k + size])
+                k += size
+            if all(fits(p) for p in parts) or n >= len(u):
+                break
+            n += 1
+        out.extend(parts)
+    return out
 
 
 def _emphasis(tokens: list[str], keywords: set[str]) -> list[bool]:
