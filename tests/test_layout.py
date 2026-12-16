@@ -63,3 +63,18 @@ def test_ass_margin_v_override():
     ass = build_ass([chunk], style, margin_v=984)
     st = next(ln for ln in ass.splitlines() if ln.startswith("Style:"))
     assert st[len("Style: "):].split(",")[21] == "984"
+
+
+def test_split_cmd_forces_square_pixels():
+    g = split_geometry(1920, 1080, (0.88, 0.80, 0.07, 0.12), LAYOUT)
+    cmd = build_split_cmd(Path("in.mp4"), Path("s.ass"), Path("out.mp4"), 0.0, 5.0, g, "libx264")
+    fc = cmd[cmd.index("-filter_complex") + 1]
+    assert fc.count("setsar=1") >= 2  # tiap panel, sebelum vstack
+    assert fc.index("setsar=1") < fc.index("vstack")
+
+
+def test_follow_face_cmd_forces_square_pixels():
+    from clipper.render import build_ffmpeg_cmd
+
+    cmd = build_ffmpeg_cmd(Path("in.mp4"), Path("s.ass"), Path("out.mp4"), 0.0, 5.0, [(0.0, 0.5)], "libx264")
+    assert "setsar=1" in cmd[cmd.index("-vf") + 1]

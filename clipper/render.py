@@ -100,8 +100,8 @@ def build_split_cmd(
     w, game_h, cam_h = geometry["out_w"], geometry["game_h"], geometry["cam_h"]
     fc = (
         "[0:v]split=2[g][c];"
-        f"[g]crop={gw}:{gh}:{gx}:{gy},scale={w}:{game_h}:flags=lanczos[game];"
-        f"[c]crop={cw}:{ch}:{cx}:{cy},scale={w}:{cam_h}:flags=lanczos[cam];"
+        f"[g]crop={gw}:{gh}:{gx}:{gy},scale={w}:{game_h}:flags=lanczos,setsar=1[game];"
+        f"[c]crop={cw}:{ch}:{cx}:{cy},scale={w}:{cam_h}:flags=lanczos,setsar=1[cam];"
         f"[game][cam]vstack=inputs=2[stk];[stk]ass='{ffmpeg_filter_path(ass)}'[v]"
     )
     return [
@@ -133,7 +133,7 @@ def build_ffmpeg_cmd(
 ) -> list[str]:
     vf = (
         f"crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='{_x_expr(crop_x)}':y='(ih-oh)/2',"
-        f"scale=1080:1920,ass='{ffmpeg_filter_path(ass)}'"
+        f"scale=1080:1920,setsar=1,ass='{ffmpeg_filter_path(ass)}'"
     )
     enc = _enc_args(encoder)
     return [
