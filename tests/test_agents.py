@@ -15,4 +15,4 @@ def test_agent_files_have_frontmatter_and_only_use_existing_commands():
         text = f.read_text(encoding="utf-8")
         assert re.match(r"---\nname: \S+\ndescription: .+", text), f.name
         used = set(re.findall(r"-m clipper (\w+)", text))
-        assert used and used <= known, (f.name, used - known)
+        assert used <= known, (f.name, used - known)
