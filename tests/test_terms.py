@@ -15,7 +15,8 @@ def test_mine_terms_skips_everyday_lowercase_words():
 
 
 def test_mine_terms_puts_glossary_targets_first_and_caps():
-    chat = [f"Nama{i}" for i in range(60) for _ in range(9)]
+    names = ["Andi", "Budi", "Citra", "Dewi", "Eko", "Fajar", "Gita", "Hadi", "Indra", "Joko", "Kiki", "Lina"]
+    chat = [n for n in names for _ in range(9)]
     terms = mine_terms("", "", [], chat, {"heif": "have"}, max_terms=10)
     assert terms[0] == "have" and len(terms) == 10
     assert len({t.lower() for t in terms}) == 10
