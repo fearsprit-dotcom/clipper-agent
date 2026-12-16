@@ -128,16 +128,54 @@ def _run(cmd: list[str]) -> None:
         raise RuntimeError(f"yt-dlp gagal ({r.returncode}): {r.stderr[-800:]}")
 
 
+def build_metadata_cmds(exe: str, url: str, out: Path) -> list[list[str]]:
+    """Tiga panggilan terpisah supaya satu kegagalan (mis. HTTP 429 caption) tidak membatalkan yang lain.
+
+    Hanya caption asli (`*-orig`): pola bahasa seperti `en.*` ikut mengunduh terjemahan otomatis
+    dan memicu 429 dari YouTube.
+    """
+    o = str(out / "%(id)s.%(ext)s")
+    base = [exe, "--skip-download", "-o", o]
+    return [
+        base + ["--write-info-json", "--write-comments",
+                "--extractor-args", "youtube:max_comments=300,all,0,0;comment_sort=top", url],
+        base + ["--write-auto-subs", "--write-subs", "--sub-langs", ".*-orig",
+                "--sub-format", "vtt", url],
+        base + ["--write-subs", "--sub-langs", "live_chat", url],
+    ]
+
+
+def find_caption_file(dir: Path, lang: str | None = None) -> Path | None:
+    """Pilih caption: bahasa video (`*.{lang}-orig.vtt`), lalu `*-orig.vtt` mana pun, lalu VTT apa pun.
+
+    YouTube kadang menebak bahasa caption otomatis salah (mis. `en-orig` untuk video Indonesia),
+    jadi `lang` dari info.json (`info["language"]`) menentukan.
+    """
+    d = Path(dir)
+    if not d.is_dir():
+        return None
+    if lang:
+        base = lang.split("-")[0].lower()
+        hit = sorted(d.glob(f"*.{base}-orig.vtt"))
+        if hit:
+            return hit[0]
+    orig = sorted(d.glob("*-orig.vtt"))
+    anyvtt = sorted(d.glob("*.vtt"))
+    return (orig or anyvtt or [None])[0]
+
+
 def fetch_metadata(url: str, out: Path) -> Path:
-    """Ambil info, komentar, caption, dan live chat tanpa mengunduh video. Mengembalikan info.json."""
+    """Ambil info+komentar (wajib), caption dan live chat (sebisanya). Mengembalikan info.json."""
     out.mkdir(parents=True, exist_ok=True)
-    _run([
-        _ytdlp(), "--skip-download", "--write-info-json", "--write-comments",
-        "--write-auto-subs", "--write-subs", "--sub-langs", "id.*,en.*,live_chat",
-        "--sub-format", "vtt/best",
-        "--extractor-args", "youtube:max_comments=300,all,0,0;comment_sort=top",
-        "-o", str(out / "%(id)s.%(ext)s"), url,
-    ])
+    first, *optional = build_metadata_cmds(_ytdlp(), url, out)
+    _run(first)
+    warnings: list[str] = []
+    for cmd in optional:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            warnings.append(r.stderr[-400:])
+    if warnings:
+        (out / "fetch_warnings.txt").write_text("\n---\n".join(warnings), encoding="utf-8")
     infos = sorted(out.glob("*.info.json"), key=lambda p: p.stat().st_mtime)
     if not infos:
         raise RuntimeError("info.json tidak dihasilkan")
