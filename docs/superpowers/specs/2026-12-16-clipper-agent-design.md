@@ -113,6 +113,11 @@ Skor = 100 × (0.30·Chat + 0.15·Komentar + 0.15·Replay + 0.10·Audio + 0.30·
 - Pembagian kerja: pengguna menaruh episode ke `inbox/` mesin yang dituju. Tanpa kunci terdistribusi, karena kedua mesin tidak selalu menyala bersamaan (keputusan Claude).
 - Manager mengukur kecepatan tiap mesin dan menyesuaikan pengaturan per mesin (`machine.yaml`, tidak disinkronkan).
 
+## 10a. Pemecahan per jam dan antrian (permintaan pengguna)
+- Video panjang dipotong per 1 jam (dengan tumpang tindih 120 detik di tiap sambungan; sisa < 10 menit digabung ke potongan sebelumnya) dan tiap potongan menjadi satu job di antrian.
+- Antrian berbasis folder (`pending/ running/ done/ failed/`), klaim atomik, lokal per mesin. Satu video bisa dibagi antar mesin dengan memilih nomor potongan saat memasukkan ke antrian.
+- Metadata (chat, komentar, caption, most replayed) diambil sekali per video, lalu diiris menurut waktu tiap job. Hasil per potongan digabung dan dibuang yang tumpang tindih; hasil potongan pertama sudah bisa dipakai sebelum potongan lain selesai.
+
 ## 10b. Distribusi: GitHub dan zip untuk banyak laptop
 - Kode ada di satu repo GitHub (akun `fearsprit-dotcom`, sudah login lewat `gh`). Repo menjadi sumber tunggal untuk prompt, skrip, konfigurasi, dan model.
 - Setiap rilis menghasilkan satu **zip** (dibuat skrip `build-zip.ps1`, dilampirkan di GitHub Release). Laptop baru: unduh zip, ekstrak, jalankan `install.ps1`.

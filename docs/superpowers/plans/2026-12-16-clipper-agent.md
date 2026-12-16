@@ -48,7 +48,7 @@ Tujuan: clip jadi secepat mungkin, dan kecepatan serta kualitas subtitle terbukt
 1. **Irisan pertama, clip dari file lokal dengan waktu mulai/akhir manual:** Task 1 → 7 → 8 → 9. Setelah Task 9: render satu clip nyata, ukur waktu per tahap di komputer ini, dan tunjukkan subtitle ke pengguna sebelum lanjut.
 2. **Pemilihan momen otomatis:** Task 2 → 3 → 4 → 5.
 3. **Alur utuh:** Task 6 → 10 → 12 (`run-local` end-to-end).
-4. **Pengelola dan distribusi:** Task 11 → 13 → 14.
+4. **Pengelola, antrian, dan distribusi:** Task 11 → 16 → 13 → 14.
 5. **Penyempurna:** Task 15.
 
 Tiap task tetap diakhiri commit dan push. Task 7/8/9 saling bebas setelah Task 1, jadi cocok dikerjakan paralel bila pengguna memilih subagent-driven.
@@ -216,6 +216,23 @@ Tiap task tetap diakhiri commit dan push. Task 7/8/9 saling bebas setelah Task 1
 - [ ] **Step 1:** Tes: `test_alpha_starts_at_one_and_floors_at_point_three` (0→1.0, 100→0.3, 1000→0.3), `test_blend_without_model_equals_formula_ranking`, `test_blend_keeps_length`.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** commit `feat: blend rumus dan model` + push.
+
+### Task 16: Pemecahan per jam dan antrian (permintaan pengguna)
+
+**Files:** Create `clipper/queue.py`, `tests/test_queue.py`
+
+**Interfaces:** Consumes `Candidate`. Produces:
+`split_chunks(duration:float,chunk_s:int=3600,overlap_s:int=120)->list[tuple[float,float]]` (tiap potongan melebar `overlap_s` ke potongan berikutnya kecuali yang terakhir; sisa < 600 detik digabung ke potongan sebelumnya),
+`Job(id:str,source:str,start:float,end:float)`,
+`enqueue(queue_dir:Path,source:str,duration:float,only:list[int]|None=None)->list[Job]` (menulis `pending/<id>.json`; `only` memilih nomor potongan 1-based agar mesin lain bisa menangani potongan berbeda),
+`claim(queue_dir:Path,worker:str)->Job|None` (rename atomik `pending→running`; dua pekerja tidak pernah mendapat job yang sama),
+`finish(queue_dir:Path,job:Job,ok:bool)` (pindah ke `done/` atau `failed/`),
+`merge_candidates(per_chunk:list[list[Candidate]],top_n:int)->list[Candidate]` (buang yang tumpang tindih di area overlap, simpan skor tertinggi, urut skor turun).
+
+- [ ] **Step 1:** Tes: `test_split_chunks_2h` (7200 → `[(0,3720),(3600,7200)]`), `test_split_short_video_single_chunk` (1800 → `[(0,1800)]`), `test_split_tiny_tail_merged` (3800 → `[(0,3800)]`), `test_claim_is_exclusive_under_threads` (20 job, 4 thread → tiap job terklaim tepat sekali), `test_finish_moves_job_file`, `test_enqueue_only_selected_chunks`, `test_merge_candidates_drops_overlap_keeps_best`.
+- [ ] **Step 2–4:** FAIL → implement (klaim lewat `os.replace` pada berkas job) → PASS.
+- [ ] **Step 5:** commit `feat: pemecahan per jam dan antrian` + push.
+- Catatan: antrian bersifat lokal per mesin (konsisten dengan `inbox/` per mesin di desain). Subperintah CLI `enqueue` dan `work` ditambahkan di Task 12; metadata (chat, komentar, caption) diambil sekali per video lalu diiris menurut waktu tiap job.
 
 ---
 
