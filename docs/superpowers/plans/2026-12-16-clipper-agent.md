@@ -42,6 +42,17 @@ requirements.txt  pyproject.toml
 
 ---
 
+## Urutan Eksekusi (berlaku; nomor task tidak berubah)
+Tujuan: clip jadi secepat mungkin, dan kecepatan serta kualitas subtitle terbukti lebih awal.
+
+1. **Irisan pertama, clip dari file lokal dengan waktu mulai/akhir manual:** Task 1 → 7 → 8 → 9. Setelah Task 9: render satu clip nyata, ukur waktu per tahap di komputer ini, dan tunjukkan subtitle ke pengguna sebelum lanjut.
+2. **Pemilihan momen otomatis:** Task 2 → 3 → 4 → 5.
+3. **Alur utuh:** Task 6 → 10 → 12 (`run-local` end-to-end).
+4. **Pengelola dan distribusi:** Task 11 → 13 → 14.
+5. **Penyempurna:** Task 15.
+
+Tiap task tetap diakhiri commit dan push. Task 7/8/9 saling bebas setelah Task 1, jadi cocok dikerjakan paralel bila pengguna memilih subagent-driven.
+
 ### Task 1: Kerangka proyek, tipe, dan konfigurasi
 
 **Files:** Create `pyproject.toml`, `requirements.txt`, `clipper/__init__.py`, `clipper/types.py`, `clipper/config.py`, `config/scoring.yaml`, `config/style.yaml`, `config/glossary.txt`, `config/machine.example.yaml`, `tests/test_config.py`
