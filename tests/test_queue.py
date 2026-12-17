@@ -71,3 +71,40 @@ def test_merge_candidates_drops_overlap_keeps_best() -> None:
     merged = merge_candidates([[a, c], [b]], top_n=5)
     assert b in merged and a not in merged and c in merged
     assert [x.score for x in merged] == [80.0, 60.0]
+
+
+def test_claim_survives_transient_read_error_on_pending_file(tmp_path: Path, monkeypatch) -> None:
+    """Windows bisa mengunci sesaat suatu berkas; baca harus dicoba ulang, job tidak boleh hilang."""
+    import pathlib
+
+    enqueue(tmp_path, "src.mp4", 1800)
+    real_read_bytes = pathlib.Path.read_bytes
+    calls = {"n": 0}
+
+    def flaky_read_bytes(self, *a, **k):
+        if self.suffix == ".json" and (tmp_path / "pending") in self.parents and calls["n"] == 0:
+            calls["n"] += 1
+            raise PermissionError("sharing violation sesaat")
+        return real_read_bytes(self, *a, **k)
+
+    monkeypatch.setattr(pathlib.Path, "read_bytes", flaky_read_bytes)
+    job = claim(tmp_path, "w")
+    assert job is not None
+    assert (tmp_path / "running" / f"{job.id}.json").exists()
+
+
+def test_claim_never_leaves_a_half_claimed_file_behind(tmp_path: Path, monkeypatch) -> None:
+    """Bila baca gagal setelah berkas klaim dibuat, berkas kosong itu dibersihkan, bukan tertinggal selamanya."""
+    import pathlib
+
+    enqueue(tmp_path, "src.mp4", 1800)
+    real_read_bytes = pathlib.Path.read_bytes
+
+    def always_fails(self, *a, **k):
+        if self.suffix == ".json" and (tmp_path / "pending") in self.parents:
+            raise PermissionError("terkunci terus")
+        return real_read_bytes(self, *a, **k)
+
+    monkeypatch.setattr(pathlib.Path, "read_bytes", always_fails)
+    assert claim(tmp_path, "w") is None
+    assert list((tmp_path / "running").glob("*.json")) == []

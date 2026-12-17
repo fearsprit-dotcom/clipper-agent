@@ -57,17 +57,42 @@ def enqueue(queue_dir: Path, source: str, duration: float, only: list[int] | Non
 
 
 def claim(queue_dir: Path, worker: str) -> Job | None:
+    """Klaim satu job pending secara eksklusif.
+
+    `os.open(..., O_CREAT|O_EXCL)` dipakai sebagai gerbang eksklusivitas, bukan `os.replace`: di Windows,
+    `os.replace` terbukti (lewat uji nyata banyak thread) bisa melaporkan sukses di lebih dari satu thread
+    untuk sumber yang sama, sehingga satu job bisa diklaim dua pekerja. `O_CREAT|O_EXCL` dijamin atomik
+    lintas platform (dasar dari file lock), jadi hanya satu thread/proses yang berhasil membuat `target`.
+    """
     pending, running = _dir(queue_dir, "pending"), _dir(queue_dir, "running")
-    for _ in range(50):  # Windows: os.replace bisa gagal sesaat (sharing violation) walau berkas masih ada
+    for _ in range(50):  # Windows: bisa gagal sesaat (sharing violation) walau berkas masih ada
         retry = False
         for f in sorted(pending.glob("*.json")):
             target = running / f.name
             try:
-                os.replace(f, target)
+                fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                continue  # job ini sudah diklaim pekerja lain
             except OSError:
-                retry = retry or f.exists()  # masih ada = gagal sesaat; hilang = pekerja lain mengambilnya
+                retry = True
                 continue
-            return Job(**json.loads(target.read_text(encoding="utf-8")))
+            try:
+                data = f.read_bytes()
+            except OSError:
+                os.close(fd)
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+                retry = True
+                continue
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            try:
+                f.unlink()
+            except OSError:
+                pass  # job tetap sah (target sudah tertulis); sisa berkas pending dibersihkan nanti
+            return Job(**json.loads(data.decode("utf-8")))
         if not retry:
             break
         time.sleep(0.005)
