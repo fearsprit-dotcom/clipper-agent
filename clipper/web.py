@@ -252,8 +252,8 @@ INDEX_HTML = """<!doctype html>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0a0b0c; --panel:#151718; --panel2:#1b1e1f; --line:#2a2d2e; --text:#f5f6f6; --dim:#93999b;
-    --accent:#1ed760; --accent-text:#06120a; }
+  :root { --bg:#f4e3cf; --panel:#ffffff; --panel2:#faf1e4; --line:#ece0cc; --text:#1a1a1a; --dim:#8c8378;
+    --accent:#ff6a2b; --accent-text:#ffffff; --dark:#1a1a1a; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 Poppins,system-ui,Segoe UI,sans-serif; }
   header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline; }
@@ -261,29 +261,31 @@ INDEX_HTML = """<!doctype html>
   header span { color:var(--dim); font-size:13px; }
   main { display:grid; grid-template-columns:260px 1fr; min-height:calc(100vh - 57px); }
   nav { border-right:1px solid var(--line); padding:12px; overflow:auto; }
-  nav button { display:block; width:100%; text-align:left; background:none; border:1px solid transparent;
-    color:var(--text); padding:11px 14px; border-radius:14px; cursor:pointer; font:inherit; }
-  nav button:hover { background:var(--panel); }
-  nav button[aria-current="true"] { background:var(--panel2); border-color:var(--line); }
+  nav button { display:block; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line);
+    color:var(--text); padding:11px 14px; border-radius:16px; cursor:pointer; font:inherit;
+    box-shadow:0 1px 3px rgba(26,20,10,.05); margin-bottom:8px; }
+  nav button:hover { border-color:var(--accent); }
+  nav button[aria-current="true"] { background:var(--dark); color:#fff; border-color:var(--dark); }
+  nav button[aria-current="true"] small { color:#d8d3cc; }
   nav small { display:block; color:var(--dim); }
   section { padding:24px; display:grid; grid-template-columns:minmax(260px,360px) 1fr; gap:26px; align-items:start; }
-  video { width:100%; aspect-ratio:9/16; background:#000; border-radius:20px; border:1px solid var(--line); }
+  video { width:100%; aspect-ratio:9/16; background:#000; border-radius:24px; border:1px solid var(--line); }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:1px; color:var(--dim); margin:0 0 6px; font-weight:600; }
-  .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:18px;
-    white-space:pre-wrap; word-break:break-word; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-bottom:18px;
+    white-space:pre-wrap; word-break:break-word; box-shadow:0 1px 3px rgba(26,20,10,.05); }
   .kv { display:flex; gap:22px; flex-wrap:wrap; }
   .kv b { display:block; font-size:24px; color:var(--accent); font-weight:800; }
   .empty { color:var(--dim); padding:40px; }
   .tabs { margin-left:auto; display:flex; gap:6px; }
   .tabs button, #go { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:999px;
     padding:7px 18px; cursor:pointer; font:inherit; font-weight:600; }
-  .tabs button[aria-pressed="true"], #go { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+  .tabs button[aria-pressed="true"], #go { background:var(--dark); color:#fff; border-color:var(--dark); }
   #analysis { padding:24px; max-width:1000px; }
   #analysis form { display:flex; gap:10px; margin-bottom:18px; }
   #analysis input { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:999px;
-    padding:11px 18px; font:inherit; }
+    padding:11px 18px; font:inherit; box-shadow:0 1px 3px rgba(26,20,10,.05); }
   #analysis input:focus { outline:none; border-color:var(--accent); }
-  #mk { background:transparent; color:var(--text); border:1px solid var(--line); border-radius:999px;
+  #mk { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:999px;
     padding:11px 18px; font:inherit; font-weight:600; cursor:pointer; white-space:nowrap; }
   #mk:hover { border-color:var(--accent); color:var(--accent); }
   .bars { display:flex; align-items:flex-end; gap:3px; height:120px; margin-bottom:6px; }
@@ -292,9 +294,10 @@ INDEX_HTML = """<!doctype html>
   .wrow { display:flex; align-items:center; gap:10px; margin:4px 0; }
   .wrow span { width:80px; color:var(--dim); } .wrow i { display:block; height:10px; background:var(--accent); border-radius:5px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
-  .chips span { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px 12px; }
+  .chips span { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px 12px;
+    box-shadow:0 1px 3px rgba(26,20,10,.05); }
   .chips small { color:var(--dim); margin-left:6px; }
-  .err { color:#ff7b7b; }
+  .err { color:#d8432a; }
   @media (max-width:820px){ main{grid-template-columns:1fr} nav{border-right:0;border-bottom:1px solid var(--line)} section{grid-template-columns:1fr} }
 </style>
 </head>
