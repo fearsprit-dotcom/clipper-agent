@@ -12,6 +12,10 @@ from clipper.scoring import combine
 from clipper.signals import chat_signal, comment_signal, replay_signal
 
 _WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
+# ID channel/emoji YouTube (mis. "UCkszU2WH9gy1mb0dV-11UJg/KsIfY6LzFoLM6AKanYDQAg") kadang bocor ke teks
+# chat mentah; itu satu blok alfanumerik+-/ sepanjang 15+ karakter yang mengandung digit. Dibuang utuh
+# sebelum dipecah _WORD, sebab setelah terpecah oleh digit, potongannya sendiri tak lagi mengandung digit.
+_ID_BLOB = re.compile(r"(?=[A-Za-z0-9_/-]*\d)[A-Za-z0-9_/-]{15,}")
 _STOP = frozenset(
     "yang dan di ke dari ini itu itu untuk dengan pada adalah juga atau tidak nggak gak enggak aja saja sih deh "
     "dong nih lho kok banget udah sudah bisa ada jadi kalau kalo karena tapi tetapi sama lagi mau akan saya aku "
@@ -35,7 +39,7 @@ def _first(meta: Path, pattern: str) -> Path | None:
 def _top_words(texts: list[str], limit: int) -> list[dict]:
     c: Counter[str] = Counter()
     for t in texts:
-        for w in _WORD.findall(t.lower()):
+        for w in _WORD.findall(_ID_BLOB.sub(" ", t).lower()):
             if w not in _STOP:
                 c[w] += 1
     return [{"word": w, "count": n} for w, n in c.most_common(limit)]

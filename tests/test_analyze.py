@@ -57,3 +57,27 @@ def test_analyze_marks_audio_and_content_unavailable_without_video(tmp_path: Pat
     out = analyze(_meta(tmp_path), 60.0, CFG)
     assert out["signals_present"]["audio"] is False
     assert out["signals_present"]["konten"] is False
+
+
+def _chat_line(t_ms: int, runs: list[dict]) -> str:
+    import json
+
+    item = {"liveChatTextMessageRenderer": {"message": {"runs": runs}, "authorName": {"simpleText": "W"}}}
+    rep = {"actions": [{"addChatItemAction": {"item": item}}], "videoOffsetTimeMsec": str(t_ms)}
+    return json.dumps({"replayChatItemAction": rep, "videoOffsetTimeMsec": str(t_ms)})
+
+
+def test_top_words_ignores_emoji_id_blobs_in_chat(tmp_path: Path) -> None:
+    """emojiId member/custom YouTube (channelId/emojiId) bisa bocor ke teks chat; jangan jadi 'kata'."""
+    meta = _meta(tmp_path)
+    blob = {"emoji": {"emojiId": "UCkszU2WH9gy1mb0dV-11UJg/KsIfY6LzFoLM6AKanYDQAg", "shortcuts": []}}
+    lines = [
+        _chat_line(i * 1000, [{"text": "mantap"}] if i % 2 else [blob, {"text": " mantap"}])
+        for i in range(20)
+    ]
+    (meta / "abc.live_chat.json").write_text("\n".join(lines), encoding="utf-8")
+    out = analyze(meta, 60.0, CFG)
+    words = {w["word"] for w in out["top_words"]}
+    assert "mantap" in words
+    for junk in ("ucksu", "ksify", "lzfolm", "akanydqag", "zwh", "gcksz"):
+        assert junk not in words, junk
